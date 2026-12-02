@@ -18,7 +18,7 @@ export default defineConfig({
       manifest: {
         name: 'NJP Workout Tracker',
         short_name: 'NJP',
-        description: 'Personal workout logger — plan, train, review. Build 2026-12-03i.',
+        description: 'Personal workout logger — plan, train, review. Build 2026-12-03j.',
         start_url: '/',
         scope: '/',
         display: 'standalone',
@@ -55,7 +55,7 @@ export default defineConfig({
       },
       workbox: {
         // Bump cacheId when forcing PWAs off a stale build.
-        cacheId: 'njp-workout-2026-12-03i',
+        cacheId: 'njp-workout-2026-12-03j',
         // Keep precache small — exercise PNGs are huge; cache them at runtime instead.
         globPatterns: ['**/*.{js,css,html,ico,svg,webmanifest,woff2}'],
         globIgnores: ['**/assets/*-{*.png,*.jpg,*.jpeg,*.webp}'],

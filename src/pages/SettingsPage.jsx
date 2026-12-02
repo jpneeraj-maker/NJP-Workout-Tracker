@@ -1789,224 +1789,6 @@ setDraftProgram((prev) => {
     </div>
   )}
 </div>
-{String(day.mode || "straight").toLowerCase() === "straight" && (
-  <div
-    className="mx-3 mb-2 rounded-2xl border border-white/10 bg-black/30 p-3"
-    onClick={(e) => e.stopPropagation()}
-  >
-    <div className="mb-2 flex items-center justify-between gap-2">
-      <div className="text-[11px] uppercase tracking-[0.2em] text-white/45">
-        Optional finisher
-      </div>
-      <button
-        type="button"
-        onClick={() => {
-          setDraftProgram((prev) => {
-            const updated = JSON.parse(JSON.stringify(prev));
-            const target =
-              updated.routines[activeRoutineIndex].days[dayIndex];
-            if (target.finisher) {
-              target.finisher = null;
-            } else {
-              target.finisher = {
-                mode: "amrap",
-                durationMinutes: 10,
-                exercises: [
-                  {
-                    id: crypto.randomUUID(),
-                    name: "Finisher move",
-                    remarks: "",
-                    sets: [createEmptySet("load")],
-                  },
-                ],
-              };
-            }
-            return updated;
-          });
-        }}
-        className={`rounded-lg border px-2.5 py-1 text-xs transition ${
-          day.finisher
-            ? "border-[#c7a86a66] bg-[#c7a86a22] text-[#f5e7c8]"
-            : "border-white/10 bg-black/40 text-white/55"
-        }`}
-      >
-        {day.finisher ? "On" : "Off"}
-      </button>
-    </div>
-    {day.finisher && (
-      <div className="space-y-3">
-        <div className="grid grid-cols-2 gap-2">
-          {[
-            { id: "amrap", label: "AMRAP" },
-            { id: "emom", label: "EMOM" },
-          ].map((option) => {
-            const selected =
-              String(day.finisher.mode || "amrap") === option.id;
-            return (
-              <button
-                key={option.id}
-                type="button"
-                onClick={() => {
-                  setDraftProgram((prev) => {
-                    const updated = JSON.parse(JSON.stringify(prev));
-                    updated.routines[activeRoutineIndex].days[
-                      dayIndex
-                    ].finisher.mode = option.id;
-                    return updated;
-                  });
-                }}
-                className={`rounded-xl border px-3 py-2 text-sm transition ${
-                  selected
-                    ? "border-[#c7a86a66] bg-[#c7a86a22] text-[#f5e7c8]"
-                    : "border-white/10 bg-black/40 text-white/60"
-                }`}
-              >
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
-        <div className="flex items-center gap-3">
-          <label className="text-sm text-white/60">Minutes</label>
-          <input
-            type="number"
-            min={1}
-            max={60}
-            value={day.finisher.durationMinutes ?? 10}
-            onChange={(e) => {
-              const value = Math.max(1, Number(e.target.value) || 1);
-              setDraftProgram((prev) => {
-                const updated = JSON.parse(JSON.stringify(prev));
-                updated.routines[activeRoutineIndex].days[
-                  dayIndex
-                ].finisher.durationMinutes = value;
-                return updated;
-              }, { coalesce: true });
-            }}
-            className="w-20 rounded-lg border border-white/10 bg-black/50 px-2 py-1.5 text-center text-sm text-white"
-          />
-        </div>
-        <div className="space-y-2">
-          {(day.finisher.exercises || []).map((exercise, finExIndex) => (
-            <div
-              key={exercise.id || finExIndex}
-              className="rounded-xl border border-white/10 bg-black/40 p-2.5"
-            >
-              <div className="mb-2 flex items-center gap-2">
-                <input
-                  value={exercise.name || ""}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setDraftProgram((prev) => {
-                      const updated = JSON.parse(JSON.stringify(prev));
-                      updated.routines[activeRoutineIndex].days[
-                        dayIndex
-                      ].finisher.exercises[finExIndex].name = value;
-                      return updated;
-                    }, { coalesce: true });
-                  }}
-                  className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/50 px-2 py-1.5 text-sm text-white"
-                  placeholder="Exercise name"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraftProgram((prev) => {
-                      const updated = JSON.parse(JSON.stringify(prev));
-                      const list =
-                        updated.routines[activeRoutineIndex].days[dayIndex]
-                          .finisher.exercises || [];
-                      list.splice(finExIndex, 1);
-                      updated.routines[activeRoutineIndex].days[
-                        dayIndex
-                      ].finisher.exercises = list;
-                      return updated;
-                    });
-                  }}
-                  className="text-red-400/80"
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  value={
-                    exercise.sets?.[0]?.plannedWeight ??
-                    exercise.sets?.[0]?.weight ??
-                    ""
-                  }
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setDraftProgram((prev) => {
-                      const updated = JSON.parse(JSON.stringify(prev));
-                      const target =
-                        updated.routines[activeRoutineIndex].days[dayIndex]
-                          .finisher.exercises[finExIndex];
-                      if (!target.sets?.[0]) {
-                        target.sets = [createEmptySet("load")];
-                      }
-                      target.sets[0].plannedWeight = value;
-                      target.sets[0].weight = value;
-                      return updated;
-                    }, { coalesce: true });
-                  }}
-                  className="rounded-lg border border-white/10 bg-black/50 px-2 py-1.5 text-sm text-white"
-                  placeholder="Load"
-                />
-                <input
-                  value={
-                    exercise.sets?.[0]?.targetReps ??
-                    exercise.sets?.[0]?.reps ??
-                    ""
-                  }
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setDraftProgram((prev) => {
-                      const updated = JSON.parse(JSON.stringify(prev));
-                      const target =
-                        updated.routines[activeRoutineIndex].days[dayIndex]
-                          .finisher.exercises[finExIndex];
-                      if (!target.sets?.[0]) {
-                        target.sets = [createEmptySet("load")];
-                      }
-                      target.sets[0].targetReps = value;
-                      target.sets[0].reps = value;
-                      return updated;
-                    }, { coalesce: true });
-                  }}
-                  className="rounded-lg border border-white/10 bg-black/50 px-2 py-1.5 text-sm text-white"
-                  placeholder="Reps"
-                />
-              </div>
-            </div>
-          ))}
-          <button
-            type="button"
-            onClick={() => {
-              setDraftProgram((prev) => {
-                const updated = JSON.parse(JSON.stringify(prev));
-                const target =
-                  updated.routines[activeRoutineIndex].days[dayIndex]
-                    .finisher;
-                if (!Array.isArray(target.exercises)) target.exercises = [];
-                target.exercises.push({
-                  id: crypto.randomUUID(),
-                  name: "Finisher move",
-                  remarks: "",
-                  sets: [createEmptySet("load")],
-                });
-                return updated;
-              });
-            }}
-            className="w-full rounded-xl border border-dashed border-white/15 py-2 text-sm text-white/55"
-          >
-            + Finisher exercise
-          </button>
-        </div>
-      </div>
-    )}
-  </div>
-)}
 {day.exercises?.map((exercise, exIndex) => (
   <div
   key={exIndex}
@@ -2576,6 +2358,224 @@ setDraftProgram((prev) => {
 >
   + Add Exercise
 </button>
+{String(day.mode || "straight").toLowerCase() === "straight" && (
+  <div
+    className="mt-4 rounded-2xl border border-white/10 bg-black/30 p-3"
+    onClick={(e) => e.stopPropagation()}
+  >
+    <div className="mb-2 flex items-center justify-between gap-2">
+      <div className="text-[11px] uppercase tracking-[0.2em] text-white/45">
+        Optional finisher
+      </div>
+      <button
+        type="button"
+        onClick={() => {
+          setDraftProgram((prev) => {
+            const updated = JSON.parse(JSON.stringify(prev));
+            const target =
+              updated.routines[activeRoutineIndex].days[dayIndex];
+            if (target.finisher) {
+              target.finisher = null;
+            } else {
+              target.finisher = {
+                mode: "amrap",
+                durationMinutes: 10,
+                exercises: [
+                  {
+                    id: crypto.randomUUID(),
+                    name: "Finisher move",
+                    remarks: "",
+                    sets: [createEmptySet("load")],
+                  },
+                ],
+              };
+            }
+            return updated;
+          });
+        }}
+        className={`rounded-lg border px-2.5 py-1 text-xs transition ${
+          day.finisher
+            ? "border-[#c7a86a66] bg-[#c7a86a22] text-[#f5e7c8]"
+            : "border-white/10 bg-black/40 text-white/55"
+        }`}
+      >
+        {day.finisher ? "On" : "Off"}
+      </button>
+    </div>
+    {day.finisher && (
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-2">
+          {[
+            { id: "amrap", label: "AMRAP" },
+            { id: "emom", label: "EMOM" },
+          ].map((option) => {
+            const selected =
+              String(day.finisher.mode || "amrap") === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => {
+                  setDraftProgram((prev) => {
+                    const updated = JSON.parse(JSON.stringify(prev));
+                    updated.routines[activeRoutineIndex].days[
+                      dayIndex
+                    ].finisher.mode = option.id;
+                    return updated;
+                  });
+                }}
+                className={`rounded-xl border px-3 py-2 text-sm transition ${
+                  selected
+                    ? "border-[#c7a86a66] bg-[#c7a86a22] text-[#f5e7c8]"
+                    : "border-white/10 bg-black/40 text-white/60"
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex items-center gap-3">
+          <label className="text-sm text-white/60">Minutes</label>
+          <input
+            type="number"
+            min={1}
+            max={60}
+            value={day.finisher.durationMinutes ?? 10}
+            onChange={(e) => {
+              const value = Math.max(1, Number(e.target.value) || 1);
+              setDraftProgram((prev) => {
+                const updated = JSON.parse(JSON.stringify(prev));
+                updated.routines[activeRoutineIndex].days[
+                  dayIndex
+                ].finisher.durationMinutes = value;
+                return updated;
+              }, { coalesce: true });
+            }}
+            className="w-20 rounded-lg border border-white/10 bg-black/50 px-2 py-1.5 text-center text-sm text-white"
+          />
+        </div>
+        <div className="space-y-2">
+          {(day.finisher.exercises || []).map((exercise, finExIndex) => (
+            <div
+              key={exercise.id || finExIndex}
+              className="rounded-xl border border-white/10 bg-black/40 p-2.5"
+            >
+              <div className="mb-2 flex items-center gap-2">
+                <input
+                  value={exercise.name || ""}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setDraftProgram((prev) => {
+                      const updated = JSON.parse(JSON.stringify(prev));
+                      updated.routines[activeRoutineIndex].days[
+                        dayIndex
+                      ].finisher.exercises[finExIndex].name = value;
+                      return updated;
+                    }, { coalesce: true });
+                  }}
+                  className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/50 px-2 py-1.5 text-sm text-white"
+                  placeholder="Exercise name"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftProgram((prev) => {
+                      const updated = JSON.parse(JSON.stringify(prev));
+                      const list =
+                        updated.routines[activeRoutineIndex].days[dayIndex]
+                          .finisher.exercises || [];
+                      list.splice(finExIndex, 1);
+                      updated.routines[activeRoutineIndex].days[
+                        dayIndex
+                      ].finisher.exercises = list;
+                      return updated;
+                    });
+                  }}
+                  className="text-red-400/80"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  value={
+                    exercise.sets?.[0]?.plannedWeight ??
+                    exercise.sets?.[0]?.weight ??
+                    ""
+                  }
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setDraftProgram((prev) => {
+                      const updated = JSON.parse(JSON.stringify(prev));
+                      const target =
+                        updated.routines[activeRoutineIndex].days[dayIndex]
+                          .finisher.exercises[finExIndex];
+                      if (!target.sets?.[0]) {
+                        target.sets = [createEmptySet("load")];
+                      }
+                      target.sets[0].plannedWeight = value;
+                      target.sets[0].weight = value;
+                      return updated;
+                    }, { coalesce: true });
+                  }}
+                  className="rounded-lg border border-white/10 bg-black/50 px-2 py-1.5 text-sm text-white"
+                  placeholder="Load"
+                />
+                <input
+                  value={
+                    exercise.sets?.[0]?.targetReps ??
+                    exercise.sets?.[0]?.reps ??
+                    ""
+                  }
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setDraftProgram((prev) => {
+                      const updated = JSON.parse(JSON.stringify(prev));
+                      const target =
+                        updated.routines[activeRoutineIndex].days[dayIndex]
+                          .finisher.exercises[finExIndex];
+                      if (!target.sets?.[0]) {
+                        target.sets = [createEmptySet("load")];
+                      }
+                      target.sets[0].targetReps = value;
+                      target.sets[0].reps = value;
+                      return updated;
+                    }, { coalesce: true });
+                  }}
+                  className="rounded-lg border border-white/10 bg-black/50 px-2 py-1.5 text-sm text-white"
+                  placeholder="Reps"
+                />
+              </div>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() => {
+              setDraftProgram((prev) => {
+                const updated = JSON.parse(JSON.stringify(prev));
+                const target =
+                  updated.routines[activeRoutineIndex].days[dayIndex]
+                    .finisher;
+                if (!Array.isArray(target.exercises)) target.exercises = [];
+                target.exercises.push({
+                  id: crypto.randomUUID(),
+                  name: "Finisher move",
+                  remarks: "",
+                  sets: [createEmptySet("load")],
+                });
+                return updated;
+              });
+            }}
+            className="w-full rounded-xl border border-dashed border-white/15 py-2 text-sm text-white/55"
+          >
+            + Finisher exercise
+          </button>
+        </div>
+      </div>
+    )}
+  </div>
+)}
           </div>
         )}
       </div>
