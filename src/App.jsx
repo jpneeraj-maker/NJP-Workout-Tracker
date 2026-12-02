@@ -147,6 +147,13 @@ function isRecoveredFragmentProgram(program) {
   return false;
 }
 
+function countRoutines(program) {
+  const routines = normalizeToRoutinesProgram(program)?.routines || {};
+  return Array.isArray(routines)
+    ? routines.length
+    : Object.keys(routines).length;
+}
+
 function chooseProgramToLoad({ cloud, local, seed, history }) {
   const cloudProgram = normalizeToRoutinesProgram(cloud);
   const localProgram = normalizeToRoutinesProgram(local);
@@ -157,25 +164,29 @@ function chooseProgramToLoad({ cloud, local, seed, history }) {
   const localCount = countProgramExercises(localProgram);
   const bestCount = countProgramExercises(bestAvailable);
 
-  // Prefer a clean cloud program the user actually curated.
-  if (
+  const localOk = localCount > 0 && !isSeedLikeProgram(localProgram);
+  const cloudOk =
     cloudCount > 0 &&
     !isSeedLikeProgram(cloudProgram) &&
-    !isRecoveredFragmentProgram(cloudProgram)
-  ) {
+    !isRecoveredFragmentProgram(cloudProgram);
+
+  // Local curated edits (new routines, rebuilds) must win over a history
+  // reconstruction — history rebuilds cannot include never-logged routines.
+  if (localOk && cloudOk) {
+    if (
+      localCount > cloudCount ||
+      (localCount === cloudCount &&
+        countRoutines(localProgram) >= countRoutines(cloudProgram))
+    ) {
+      return localProgram;
+    }
     return cloudProgram;
   }
+  if (localOk) return localProgram;
+  if (cloudOk) return cloudProgram;
 
-  // Otherwise rebuild from complete backups + latest history.
+  // Recovery only when neither local nor cloud has a real program.
   if (bestCount > 0) return bestAvailable;
-
-  if (
-    localCount > 0 &&
-    !isSeedLikeProgram(localProgram) &&
-    !isRecoveredFragmentProgram(localProgram)
-  ) {
-    return localProgram;
-  }
 
   return pickRichestProgram(
     cloudProgram,
@@ -424,6 +435,27 @@ let chosenProgram = chooseProgramToLoad({
   seed: workoutData,
   history: historyForRecovery,
 });
+
+// Never replace a richer local rebuild with a thinner chosen program.
+const localExerciseCount = countProgramExercises(localData);
+const chosenExerciseCount = countProgramExercises(chosenProgram);
+if (
+  localExerciseCount > 0 &&
+  (chosenExerciseCount < localExerciseCount ||
+    (chosenExerciseCount === localExerciseCount &&
+      countRoutines(localData) > countRoutines(chosenProgram)))
+) {
+  console.warn(
+    "Keeping richer local program instead of thinner load candidate",
+    {
+      localExerciseCount,
+      chosenExerciseCount,
+      localRoutines: countRoutines(localData),
+      chosenRoutines: countRoutines(chosenProgram),
+    }
+  );
+  chosenProgram = normalizeToRoutinesProgram(localData) || chosenProgram;
+}
 
 // Re-attach yesterday's uploaded Storage images (files survived the wipe).
 try {

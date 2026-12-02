@@ -995,8 +995,24 @@ const exerciseLibrary = [
 const [searchTerm, setSearchTerm] = useState("");
 
 function buildBackupPayload() {
+  // Prefer Settings draft when it is richer so a just-created routine is
+  // included even if parent `data` has not caught up yet.
+  const draftCount = countProgramExercises(draftProgram);
+  const liveCount = countProgramExercises(data);
+  const draftRoutines = Array.isArray(draftProgram?.routines)
+    ? draftProgram.routines.length
+    : Object.keys(draftProgram?.routines || {}).length;
+  const liveRoutines = Array.isArray(data?.routines)
+    ? data.routines.length
+    : Object.keys(data?.routines || {}).length;
+  const workoutPlans =
+    draftCount > liveCount ||
+    (draftCount === liveCount && draftRoutines >= liveRoutines)
+      ? draftProgram
+      : data;
+
   return {
-    workoutPlans: data,
+    workoutPlans,
     workoutHistory,
     activeWorkoutState: JSON.parse(
       localStorage.getItem("active-workout-state") || "{}"
