@@ -1815,13 +1815,13 @@ setDraftProgram((prev) => {
 
     return (
       <div
-        className="flex w-24 shrink-0 flex-col items-center gap-1"
+        className="flex w-24 shrink-0 flex-col items-center gap-1 landscape:w-28"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           type="button"
           onClick={() => openExerciseImagePicker(dayIndex, exIndex)}
-          className="relative h-14 w-24 overflow-hidden rounded-xl border border-white/10 bg-black/70 transition active:scale-[0.97]"
+          className="relative h-14 w-24 overflow-hidden rounded-xl border border-white/10 bg-black/70 transition active:scale-[0.97] landscape:h-16 landscape:w-28"
           title={hasCustomImage ? "Choose from repo" : "Choose from repo"}
         >
           {previewSrc ? (
