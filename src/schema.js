@@ -348,6 +348,63 @@ export function isSessionEntry(entry) {
   return Boolean(entry) && !isStretchEntry(entry) && !isRestEntry(entry);
 }
 
+/** Richness score so same-day merges keep the better session across devices. */
+export function scoreHistoryEntry(entry) {
+  if (!entry || typeof entry !== "object") return 0;
+
+  const exercises = Array.isArray(entry.exercises) ? entry.exercises : [];
+  let loggedSets = 0;
+  let plannedSets = 0;
+  for (const exercise of exercises) {
+    const sets = Array.isArray(exercise?.sets) ? exercise.sets : [];
+    plannedSets += sets.length;
+    for (const set of sets) {
+      if (
+        (set?.actualReps !== undefined &&
+          set.actualReps !== null &&
+          String(set.actualReps) !== "") ||
+        (set?.actualWeight !== undefined &&
+          set.actualWeight !== null &&
+          String(set.actualWeight) !== "")
+      ) {
+        loggedSets += 1;
+      }
+    }
+  }
+
+  const circuit = Array.isArray(entry.circuit) ? entry.circuit.length : 0;
+  const partial = Array.isArray(entry.partialCircuit)
+    ? entry.partialCircuit.length
+    : 0;
+  const rounds = Number(entry.circuitsCompleted ?? entry.roundsCompleted) || 0;
+  const named = String(entry.routineName || "").trim() ? 1 : 0;
+  const createdAt = Number(entry.createdAt) || 0;
+
+  return (
+    exercises.length * 100 +
+    loggedSets * 20 +
+    plannedSets * 2 +
+    circuit * 40 +
+    partial * 5 +
+    rounds * 8 +
+    named +
+    // Tiny tie-break toward newer saves without overpowering richness.
+    createdAt / 1e15
+  );
+}
+
+/** Stable merge key: one session / rest / stretch slot per calendar day. */
+export function historyMergeKey(entry) {
+  if (!entry || typeof entry !== "object") return "";
+  const saveKey = String(entry.saveKey || "").trim();
+  if (!saveKey) {
+    return entry.id != null && String(entry.id) ? `id:${entry.id}` : "";
+  }
+  if (isStretchEntry(entry)) return `stretch:${saveKey}`;
+  if (isRestEntry(entry)) return `rest:${saveKey}`;
+  return `session:${saveKey}`;
+}
+
 /** Resolve routine display name from history entry (+ live routines for older saves). */
 export function getHistoryRoutineName(entry, routines) {
   const named = String(entry?.routineName || "").trim();
@@ -390,11 +447,20 @@ export function groupHistoryByDate(history = []) {
     }
 
     if (isStretchEntry(entry)) {
-      byDate[key].stretch = entry;
+      const prev = byDate[key].stretch;
+      if (!prev || scoreHistoryEntry(entry) >= scoreHistoryEntry(prev)) {
+        byDate[key].stretch = entry;
+      }
     } else if (isRestEntry(entry)) {
-      byDate[key].rest = entry;
+      const prev = byDate[key].rest;
+      if (!prev || scoreHistoryEntry(entry) >= scoreHistoryEntry(prev)) {
+        byDate[key].rest = entry;
+      }
     } else {
-      byDate[key].session = entry;
+      const prev = byDate[key].session;
+      if (!prev || scoreHistoryEntry(entry) >= scoreHistoryEntry(prev)) {
+        byDate[key].session = entry;
+      }
     }
   }
 

@@ -76,7 +76,7 @@ function formatDayBlock(day, dayIndex) {
   if (exercises.length === 0) {
     lines.push("  (no exercises)");
   } else if (isAmrapDay(day) || isEmomDay(day)) {
-    lines.push(isEmomDay(day) ? "  Rotation:" : "  Circuit:");
+    lines.push("  Circuit:");
     exercises.forEach((exercise, i) => {
       lines.push(formatExerciseBlock(exercise, i));
     });

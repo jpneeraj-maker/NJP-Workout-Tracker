@@ -1035,17 +1035,15 @@ useEffect(() => {
   const emomMinutes = isFinisherScreen
     ? Number(finisher?.durationMinutes) || 10
     : getEmomDurationMinutes(activeDay);
-  const emomExercises = isFinisherScreen
-    ? finisher?.exercises || []
-    : activeDay?.exercises || [];
 
   const interval = setInterval(() => {
     const remaining = secondsUntil(amrapEndsAtRef.current);
     if (remaining === null) return;
     setAmrapSecondsRemaining(remaining);
 
+    // EMOM: cue each new minute; rounds/circuits are logged manually (like AMRAP).
     if (isEmomScreen) {
-      const totalSecs = emomMinutes * 60;
+      const totalSecs = Math.max(1, emomMinutes) * 60;
       const elapsed = Math.max(0, totalSecs - remaining);
       const minuteIndex = Math.min(
         Math.floor(elapsed / 60),
@@ -1056,12 +1054,6 @@ useEffect(() => {
           playTimerAlert();
         }
         lastEmomMinuteRef.current = minuteIndex;
-        setActiveExerciseIndex(() => {
-          const count = emomExercises.length || 0;
-          if (count <= 0) return 0;
-          return minuteIndex % count;
-        });
-        setAmrapCircuitsCompleted(Math.floor(elapsed / 60));
       }
     }
 
@@ -1478,10 +1470,24 @@ function openAmrapPartialEntry() {
 }
 
 function completeAmrapCircuit() {
-  setAmrapCircuitsCompleted((prev) => prev + 1);
+  setAmrapCircuitsCompleted((prev) => {
+    const next = prev + 1;
+    // Finishers are a single circuit — save as soon as it is logged.
+    if (
+      activeWorkoutScreen?.startsWith("finisher") &&
+      next >= 1
+    ) {
+      queueMicrotask(() => {
+        void endAndSaveWorkout();
+      });
+    }
+    return next;
+  });
 }
 
 function undoAmrapCircuit() {
+  // Finishers lock in after one circuit; no undo once save is queued.
+  if (activeWorkoutScreen?.startsWith("finisher")) return;
   setAmrapCircuitsCompleted((prev) => Math.max(0, prev - 1));
 }
 
@@ -1574,18 +1580,10 @@ function buildAmrapWorkoutRecord(durationSeconds, partialEntries) {
 }
 
 function buildEmomWorkoutRecord(durationSeconds) {
-  const plannedMinutes = getEmomDurationMinutes(currentDay);
-  const rounds = Math.max(
-    amrapCircuitsCompleted,
-    Math.min(
-      plannedMinutes,
-      Math.floor(Math.max(0, durationSeconds) / 60)
-    )
-  );
   return buildTimedCircuitRecord({
     type: "emom",
     durationSeconds,
-    roundsCompleted: rounds,
+    roundsCompleted: amrapCircuitsCompleted,
   });
 }
 
@@ -2394,7 +2392,7 @@ if (!isDataLoaded)
     }
   `}
 >
-  <div className="mx-auto flex w-full max-w-md min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-3 pt-1 sm:px-4">
+  <div className="mx-auto flex w-full max-w-md min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-3 pt-1 sm:px-4 landscape:max-w-6xl landscape:px-4">
 
 {activeTab === "history" ? (
 <HistoryPage

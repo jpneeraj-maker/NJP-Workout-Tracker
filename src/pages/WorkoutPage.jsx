@@ -167,22 +167,10 @@ export default function WorkoutPage(props) {
     completedWorkout?.type === "emom" ||
     Array.isArray(completedWorkout?.circuit) ||
     Boolean(completedWorkout?.finisher);
-  const emomTotalSecs = timedCircuitMinutes * 60;
-  const emomElapsedSecs = Math.max(
-    0,
-    emomTotalSecs - (Number(amrapSecondsRemaining) || 0)
-  );
   const emomSecLeftInMinute =
     Number(amrapSecondsRemaining) > 0
       ? ((Number(amrapSecondsRemaining) - 1) % 60) + 1
       : 0;
-  const emomCurrentExerciseIndex = (() => {
-    const count = timedCircuitExercises.length || 0;
-    if (count <= 0) return 0;
-    return Math.floor(emomElapsedSecs / 60) % count;
-  })();
-  const emomCurrentExercise =
-    timedCircuitExercises[emomCurrentExerciseIndex] || null;
 
   const activeRoutineName =
     data?.routines?.[activeWeekKey]?.name ||
@@ -516,7 +504,7 @@ const repDialValues = useMemo(
       )}
       {activeTab === "workout" && workoutMode && showAmrapActive && (
           <div className="flex min-h-0 flex-1 flex-col gap-3">
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/10 p-4 backdrop-blur-md">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/10 p-4 backdrop-blur-md landscape:flex-row landscape:gap-4">
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 <div className="mb-4 relative flex items-center text-sm text-white/70">
                   <button
@@ -614,20 +602,25 @@ const repDialValues = useMemo(
                 </div>
               </div>
 
-              <div className="mt-3 shrink-0 space-y-2 border-t border-white/10 pt-3">
+              <div className="mt-3 shrink-0 space-y-2 border-t border-white/10 pt-3 landscape:mt-0 landscape:flex landscape:w-[min(42%,380px)] landscape:shrink-0 landscape:flex-col landscape:justify-center landscape:border-l landscape:border-t-0 landscape:border-white/10 landscape:pl-4 landscape:pt-0">
                 <button
                   onClick={completeAmrapCircuit}
-                  className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-medium text-white shadow-lg active:scale-[0.98] transition-all"
+                  disabled={onFinisherAmrap && amrapCircuitsCompleted >= 1}
+                  className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-medium text-white shadow-lg active:scale-[0.98] transition-all disabled:opacity-40"
                 >
-                  Circuit Done (+1)
+                  {onFinisherAmrap
+                    ? "Circuit Done — Finish"
+                    : "Circuit Done (+1)"}
                 </button>
-                <button
-                  onClick={undoAmrapCircuit}
-                  disabled={!amrapCircuitsCompleted}
-                  className="w-full rounded-xl py-2.5 text-sm text-white/45 disabled:opacity-30 active:scale-95 transition-all"
-                >
-                  Undo last circuit
-                </button>
+                {!onFinisherAmrap && (
+                  <button
+                    onClick={undoAmrapCircuit}
+                    disabled={!amrapCircuitsCompleted}
+                    className="w-full rounded-xl py-2.5 text-sm text-white/45 disabled:opacity-30 active:scale-95 transition-all"
+                  >
+                    Undo last circuit
+                  </button>
+                )}
               </div>
             </div>
 
@@ -642,7 +635,7 @@ const repDialValues = useMemo(
 
       {activeTab === "workout" && workoutMode && showEmomActive && (
           <div className="flex min-h-0 flex-1 flex-col gap-3">
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/10 p-4 backdrop-blur-md">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/10 p-4 backdrop-blur-md landscape:flex-row landscape:gap-4">
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 <div className="mb-4 relative flex items-center text-sm text-white/70">
                   <button
@@ -658,6 +651,15 @@ const repDialValues = useMemo(
                     </span>
                   </div>
                 </div>
+
+                {!onFinisherEmom && (
+                  <div className="mb-3 flex items-center justify-between text-xs text-white/60">
+                    <div>Workout Time</div>
+                    <div className="font-mono text-sm text-white">
+                      {formatTime(workoutSeconds)}
+                    </div>
+                  </div>
+                )}
 
                 <div className="mb-4 flex justify-center gap-4">
                   <div className="flex h-32 w-32 items-center justify-center rounded-full border-4 border-[#c7a86a66] bg-black/30">
@@ -688,7 +690,7 @@ const repDialValues = useMemo(
                       {amrapCircuitsCompleted}
                     </div>
                     <div className="mt-1 text-[10px] uppercase tracking-[0.2em] text-white/45">
-                      Minutes done
+                      {onFinisherEmom ? "Circuit" : "Rounds"}
                     </div>
                   </div>
                   <div className="rounded-2xl border border-white/10 bg-black/25 p-3 text-center">
@@ -696,27 +698,13 @@ const repDialValues = useMemo(
                       {timedCircuitMinutes}
                     </div>
                     <div className="mt-1 text-[10px] uppercase tracking-[0.2em] text-white/45">
-                      Total min
+                      Minutes
                     </div>
                   </div>
                 </div>
 
-                {emomCurrentExercise && (
-                  <div className="mb-4 rounded-2xl border border-[#c7a86a55] bg-[#c7a86a18] px-3 py-3">
-                    <div className="mb-1 text-[10px] uppercase tracking-[0.2em] text-[#d7c7a4]/70">
-                      This minute
-                    </div>
-                    <div className="font-semibold text-white">
-                      {emomCurrentExercise.name}
-                    </div>
-                    <div className="text-sm text-white/60">
-                      {formatCircuitPrescription(emomCurrentExercise)}
-                    </div>
-                  </div>
-                )}
-
                 <div className="mb-2 text-[11px] uppercase tracking-[0.2em] text-white/45">
-                  Rotation
+                  Circuit
                 </div>
                 <div className="space-y-2 pb-1">
                   {timedCircuitExercises.map((exercise, index) => {
@@ -725,24 +713,13 @@ const repDialValues = useMemo(
                       data,
                       imageOptions
                     );
-                    const isCurrent = index === emomCurrentExerciseIndex;
                     return (
                       <div
                         key={`${exercise.name}-${index}`}
-                        className={`rounded-2xl border px-3 py-2.5 ${
-                          isCurrent
-                            ? "border-[#c7a86a66] bg-[#c7a86a18]"
-                            : "border-white/10 bg-black/30"
-                        }`}
+                        className="rounded-2xl border border-white/10 bg-black/30 px-3 py-2.5"
                       >
                         <div className="flex items-center gap-3">
-                          <div
-                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] ${
-                              isCurrent
-                                ? "border-[#c7a86a80] text-[#f5e7c8]"
-                                : "border-[#c7a86a40] text-[#d7c7a4]/70"
-                            }`}
-                          >
+                          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#c7a86a40] text-[11px] text-[#d7c7a4]/70">
                             {index + 1}
                           </div>
                           <div className="h-12 w-20 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-black/70">
@@ -773,6 +750,27 @@ const repDialValues = useMemo(
                     );
                   })}
                 </div>
+              </div>
+
+              <div className="mt-3 shrink-0 space-y-2 border-t border-white/10 pt-3 landscape:mt-0 landscape:flex landscape:w-[min(42%,380px)] landscape:shrink-0 landscape:flex-col landscape:justify-center landscape:border-l landscape:border-t-0 landscape:border-white/10 landscape:pl-4 landscape:pt-0">
+                <button
+                  onClick={completeAmrapCircuit}
+                  disabled={onFinisherEmom && amrapCircuitsCompleted >= 1}
+                  className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-medium text-white shadow-lg active:scale-[0.98] transition-all disabled:opacity-40"
+                >
+                  {onFinisherEmom
+                    ? "Circuit Done — Finish"
+                    : "Circuit Done (+1)"}
+                </button>
+                {!onFinisherEmom && (
+                  <button
+                    onClick={undoAmrapCircuit}
+                    disabled={!amrapCircuitsCompleted}
+                    className="w-full rounded-xl py-2.5 text-sm text-white/45 disabled:opacity-30 active:scale-95 transition-all"
+                  >
+                    Undo last circuit
+                  </button>
+                )}
               </div>
             </div>
 
@@ -882,8 +880,8 @@ const repDialValues = useMemo(
 
       {activeTab === "workout" && workoutMode && activeWorkoutScreen === "active" && (
         <div className="flex min-h-0 flex-1 flex-col gap-3">
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/10 p-4 backdrop-blur-md">
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/10 p-4 backdrop-blur-md landscape:flex-row landscape:gap-4">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain landscape:pr-1">
             <div className="mb-4 relative flex items-center justify-left text-sm text-white/70">
               <button
                onClick={() => setShowEndWorkoutConfirm(true)}
@@ -892,8 +890,8 @@ const repDialValues = useMemo(
                 ←
                 </button>
       
-              <div className="absolute left-1/2 max-w-[70%] -translate-x-1/2 transform text-center">
-                <div className="truncate text-lg font-semibold text-white">
+              <div className="absolute left-1/2 max-w-[70%] -translate-x-1/2 transform text-center landscape:max-w-[85%]">
+                <div className="truncate text-lg font-semibold text-white app-fluid-title">
                   {currentDay.name}
                   {activeExercise?.name ? (
                     <span className="font-normal text-white/60">
@@ -905,7 +903,7 @@ const repDialValues = useMemo(
               </div>
             </div>
       
-            <div className="mb-3 flex items-center justify-between text-xs text-white/60">
+            <div className="mb-3 flex items-center justify-between text-xs text-white/60 app-fluid-body">
               <div>
                 Workout Time
               </div>
@@ -923,7 +921,7 @@ const repDialValues = useMemo(
       {currentDay.exercises.map((_, i) => (
         <div
           key={i}
-          className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold ${
+          className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold landscape:h-6 landscape:w-6 ${
             i <= activeExerciseIndex
               ? "bg-green-500 text-black"
               : "bg-white/20 text-white/50"
@@ -944,7 +942,7 @@ const repDialValues = useMemo(
       {(activeExercise?.sets || []).map((_, i) => (
         <div
           key={i}
-          className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold ${
+          className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold landscape:h-6 landscape:w-6 ${
             i <= activeSetIndex
               ? "bg-green-500 text-black"
               : "bg-white/20 text-white/50"
@@ -961,7 +959,7 @@ const repDialValues = useMemo(
 
 </div>
       
-            <div className="mb-4 flex h-[min(32vh,180px)] min-h-[120px] items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-black/40">
+            <div className="mb-4 flex app-fluid-media items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-black/40">
               {activeExerciseImage ? (
                 <img
                   src={activeExerciseImage}
@@ -1046,8 +1044,8 @@ const repDialValues = useMemo(
 
               return (
                 <>
-                  <div className="mb-4 flex items-center justify-between gap-3">
-                    <div className="text-sm text-white/55">
+                  <div className="mb-4 flex items-center justify-between gap-3 landscape:mb-0">
+                    <div className="text-sm text-white/55 app-fluid-body">
                       {formatTargetLine(activeExercise, activeSet)}
                     </div>
                     {activeSet.type ? (
@@ -1057,6 +1055,8 @@ const repDialValues = useMemo(
                     ) : null}
                   </div>
 
+                  {/* Portrait: dials stay under image. Landscape: moved to right pane. */}
+                  <div className="landscape:hidden">
                   {isTimeExercise ? (
                     <div className="mb-4 rounded-2xl border border-emerald-400/25 bg-emerald-500/10 p-4">
                       <div className="mb-3 flex items-center justify-between gap-2">
@@ -1082,7 +1082,7 @@ const repDialValues = useMemo(
                       <div className="mb-4 flex justify-center">
                         <div className="flex h-36 w-36 items-center justify-center rounded-full border-4 border-emerald-400/45 bg-black/30 sm:h-40 sm:w-40">
                           <div className="text-center">
-                            <div className="font-mono text-4xl text-white sm:text-5xl">
+                            <div className="font-mono text-4xl text-white app-fluid-mono sm:text-5xl">
                               {formatTime(setTimerDisplaySecs)}
                             </div>
                             <div className="mt-1 text-[10px] uppercase tracking-[0.2em] text-white/45">
@@ -1191,14 +1191,192 @@ const repDialValues = useMemo(
                       </div>
                     )}
                   </div>
-
+                  </div>
                 </>
               );
             })() : null}
             </div>
 
+            <div className="flex min-h-0 flex-col landscape:w-[min(48%,440px)] landscape:shrink-0 landscape:overflow-y-auto landscape:border-l landscape:border-white/10 landscape:pl-4">
+            {activeExercise && activeSet ? (() => {
+              const plannedWeight = getPlannedLoad(activeSet);
+              const plannedReps = getPlannedValue(activeSet);
+              const valueUnit = getValueUnitLabel(loggingMode);
+              const showLoadDial = loggingMeta.showLoad;
+              const isBand = loggingMode === "band";
+              const isBodyweight = loggingMode === "bodyweight";
+
+              const actualWeightValue =
+                activeSet.actualWeight === undefined
+                  ? isBand
+                    ? normalizeBandLabel(plannedWeight) || "Red"
+                    : isBodyweight || BW_WEIGHT_RE.test(plannedWeight)
+                      ? "BW"
+                      : plannedWeight || ""
+                  : isBand
+                    ? normalizeBandLabel(activeSet.actualWeight)
+                    : activeSet.actualWeight;
+
+              const actualRepsValue =
+                activeSet.actualReps === undefined
+                  ? plannedReps || ""
+                  : activeSet.actualReps;
+
+              const plannedWeightNum = Number(plannedWeight);
+              const actualWeightNum = Number(actualWeightValue);
+              const plannedRepsNum = Number(plannedReps);
+              const actualRepsNum = Number(actualRepsValue);
+
+              const weightDelta =
+                !isBand &&
+                !isBodyweight &&
+                !BW_WEIGHT_RE.test(String(plannedWeight)) &&
+                Number.isFinite(plannedWeightNum) &&
+                Number.isFinite(actualWeightNum)
+                  ? actualWeightNum - plannedWeightNum
+                  : null;
+              const repsDelta =
+                Number.isFinite(plannedRepsNum) &&
+                Number.isFinite(actualRepsNum)
+                  ? actualRepsNum - plannedRepsNum
+                  : null;
+
+              const formatDelta = (delta, unit) => {
+                if (delta === null || delta === 0) return null;
+                const sign = delta > 0 ? "+" : "";
+                return `${sign}${delta}${unit}`;
+              };
+
+              const weightDeltaLabel = formatDelta(weightDelta, " kg");
+              const repsDeltaLabel = formatDelta(
+                repsDelta,
+                valueUnit === "secs" ? " secs" : " reps"
+              );
+              const matchingPlanned =
+                String(actualWeightValue).toLowerCase() ===
+                  String(
+                    isBand
+                      ? normalizeBandLabel(plannedWeight)
+                      : isBodyweight || BW_WEIGHT_RE.test(plannedWeight)
+                        ? "BW"
+                        : plannedWeight || ""
+                  ).toLowerCase() &&
+                String(actualRepsValue) === String(plannedReps || "");
+
+              const loadUnit = isBand ? "" : loggingMode === "time" ? "" : "kg";
+
+              return (
+                <div className="hidden min-h-0 flex-1 flex-col landscape:flex">
+                  {isTimeExercise ? (
+                    <div className="mb-3 rounded-2xl border border-emerald-400/25 bg-emerald-500/10 p-3">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <div className="text-[11px] uppercase tracking-[0.2em] text-emerald-200/70">
+                          Set timer
+                        </div>
+                        <div className="font-mono text-lg text-white">
+                          {formatTime(setTimerDisplaySecs)}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (setTimerRunning) pauseSetTimer();
+                            else resumeSetTimer();
+                          }}
+                          className="rounded-xl border border-white/15 bg-black/40 py-2 text-sm text-white/85"
+                        >
+                          {setTimerRunning ? "Pause" : "Resume"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startSetTimer()}
+                          className="rounded-xl border border-emerald-400/35 bg-emerald-600/20 py-2 text-sm text-emerald-100"
+                        >
+                          Restart
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            pauseSetTimer();
+                            commitSetTimerActual();
+                          }}
+                          className="rounded-xl border border-white/15 bg-black/40 py-2 text-sm text-white/85"
+                        >
+                          Use time
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="mb-3 rounded-2xl border border-white/10 bg-black/25 p-3">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <div className="text-[11px] uppercase tracking-[0.2em] text-white/50">
+                        Actual
+                      </div>
+                      {matchingPlanned ? (
+                        <div className="text-[11px] text-white/35">
+                          Same as planned
+                        </div>
+                      ) : null}
+                    </div>
+                    <div
+                      className={`grid gap-3 ${
+                        showLoadDial || isBodyweight
+                          ? "grid-cols-2"
+                          : "grid-cols-1"
+                      }`}
+                    >
+                      {isBodyweight ? (
+                        <div className="flex h-[108px] items-center justify-center rounded-xl border border-white/10 bg-black/40 text-xl font-semibold text-white">
+                          BW
+                        </div>
+                      ) : showLoadDial ? (
+                        <WheelDial
+                          values={weightDialValues}
+                          value={actualWeightValue}
+                          unit={loadUnit}
+                          onChange={(next) =>
+                            updateSet(
+                              activeExerciseIndex,
+                              activeSetIndex,
+                              "actualWeight",
+                              isBand ? normalizeBandLabel(next) : next
+                            )
+                          }
+                          className="rounded-xl border border-white/10 bg-black/40"
+                        />
+                      ) : null}
+                      <WheelDial
+                        values={repDialValues}
+                        value={actualRepsValue}
+                        unit={valueUnit}
+                        onChange={(next) =>
+                          updateSet(
+                            activeExerciseIndex,
+                            activeSetIndex,
+                            "actualReps",
+                            next
+                          )
+                        }
+                        className="rounded-xl border border-white/10 bg-black/40"
+                      />
+                    </div>
+                    {(weightDeltaLabel || repsDeltaLabel) && (
+                      <div className="mt-3 flex gap-3 text-xs text-white/55">
+                        {weightDeltaLabel ? (
+                          <span>{weightDeltaLabel}</span>
+                        ) : null}
+                        {repsDeltaLabel ? <span>{repsDeltaLabel}</span> : null}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })() : null}
+
             {activeExercise && activeSet ? (
-              <div className="mt-3 shrink-0 space-y-2.5 border-t border-white/10 pt-3">
+              <div className="mt-3 shrink-0 space-y-2.5 border-t border-white/10 pt-3 landscape:mt-auto">
                 <button
                   onClick={handleAdvanceWithSetTimer}
                   className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-medium text-white shadow-lg active:scale-[0.98] transition-all"
@@ -1252,21 +1430,22 @@ const repDialValues = useMemo(
                 </div>
               </div>
             ) : null}
-          </div>
-      
+
           <button
             onClick={() => setShowEndWorkoutConfirm(true)}
-            className="shrink-0 rounded-2xl border border-red-500/30 bg-red-600/20 py-3 text-sm font-medium text-red-300"
+            className="mt-3 shrink-0 rounded-2xl border border-red-500/30 bg-red-600/20 py-3 text-sm font-medium text-red-300 landscape:mt-2"
           >
             End Workout
           </button>
+            </div>
+          </div>
         </div>
       )}
       {activeTab === "workout" &&
         workoutMode &&
         activeWorkoutScreen === "rest-set" && (
           <div className="flex min-h-0 flex-1 flex-col gap-3">
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/10 p-4 backdrop-blur-md">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/10 p-4 backdrop-blur-md landscape:flex-row landscape:gap-4">
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 <div className="mb-4 flex items-center justify-between text-sm text-white/70">
                   <button
@@ -1277,7 +1456,7 @@ const repDialValues = useMemo(
                   </button>
 
                   <div className="text-center">
-                    <div className="text-lg font-semibold text-white">
+                    <div className="text-lg font-semibold text-white app-fluid-title">
                       Rest Between Sets
                     </div>
                   </div>
@@ -1298,9 +1477,9 @@ const repDialValues = useMemo(
                 </div>
 
                 <div className="mb-6 flex justify-center">
-                  <div className="flex h-40 w-40 items-center justify-center rounded-full border-4 border-blue-500/50 bg-black/20 sm:h-48 sm:w-48">
+                  <div className="flex h-40 w-40 items-center justify-center rounded-full border-4 border-blue-500/50 bg-black/20 sm:h-48 sm:w-48 landscape:h-[min(42vh,220px)] landscape:w-[min(42vh,220px)]">
                     <div className="text-center">
-                      <div className="font-mono text-4xl text-white sm:text-5xl">
+                      <div className="font-mono text-4xl text-white app-fluid-mono sm:text-5xl">
                         {formatTime(restSeconds)}
                       </div>
                       <div className="mt-2 text-[11px] uppercase tracking-[0.25em] text-white/50">
@@ -1349,7 +1528,7 @@ const repDialValues = useMemo(
                 </div>
               </div>
 
-              <div className="mt-3 shrink-0 space-y-2 border-t border-white/10 pt-3">
+              <div className="mt-3 shrink-0 space-y-2 border-t border-white/10 pt-3 landscape:mt-0 landscape:flex landscape:w-[min(42%,380px)] landscape:shrink-0 landscape:flex-col landscape:justify-center landscape:border-l landscape:border-t-0 landscape:border-white/10 landscape:pl-4 landscape:pt-0">
                 <div className="grid grid-cols-4 gap-2">
                   <button
                     onClick={() =>
@@ -1419,7 +1598,7 @@ const repDialValues = useMemo(
         workoutMode &&
         activeWorkoutScreen === "rest-exercise" && (
           <div className="flex min-h-0 flex-1 flex-col gap-3">
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/10 p-4 backdrop-blur-md">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/10 p-4 backdrop-blur-md landscape:flex-row landscape:gap-4">
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 <div className="mb-4 flex items-center justify-between text-sm text-white/70">
                   <button
@@ -1430,7 +1609,7 @@ const repDialValues = useMemo(
                   </button>
 
                   <div className="text-center">
-                    <div className="text-lg font-semibold text-white">
+                    <div className="text-lg font-semibold text-white app-fluid-title">
                       Next Exercise
                     </div>
                   </div>
@@ -1511,7 +1690,7 @@ const repDialValues = useMemo(
                 </div>
               </div>
 
-              <div className="mt-3 shrink-0 space-y-2 border-t border-white/10 pt-3">
+              <div className="mt-3 shrink-0 space-y-2 border-t border-white/10 pt-3 landscape:mt-0 landscape:flex landscape:w-[min(42%,380px)] landscape:shrink-0 landscape:flex-col landscape:justify-center landscape:border-l landscape:border-t-0 landscape:border-white/10 landscape:pl-4 landscape:pt-0">
                 <div className="grid grid-cols-4 gap-2">
                   <button
                     onClick={() =>
@@ -1690,7 +1869,7 @@ const repDialValues = useMemo(
       
                   <div className="mt-1 text-xs uppercase tracking-[0.2em] text-white/50">
                     {completedWorkout?.type === "emom"
-                      ? "Minutes"
+                      ? "Rounds"
                       : isAmrapSummary
                         ? "Circuits"
                         : "Exercises"}

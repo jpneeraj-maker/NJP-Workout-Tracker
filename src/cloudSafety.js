@@ -1,3 +1,5 @@
+import { historyMergeKey, scoreHistoryEntry } from "./schema.js";
+
 /** Prevent accidental cloud overwrites while recovering lost program data. */
 export const CLOUD_WRITE_FREEZE_KEY = "workout-cloud-write-frozen";
 export const LAST_GOOD_META_KEY = "workout-last-good-cloud-meta";
@@ -224,43 +226,21 @@ export function isBackupPayloadRich(payload) {
   return countProgramExercises(plans) > 0;
 }
 
-function historyEntryKey(entry) {
-  if (!entry || typeof entry !== "object") return "";
-  if (entry.id != null && String(entry.id)) return `id:${entry.id}`;
-  const saveKey = String(entry.saveKey || "");
-  const kind = entry.type || entry.workoutType || entry.day || "";
-  const created = entry.createdAt || entry.duration || "";
-  const exCount = Array.isArray(entry.exercises)
-    ? entry.exercises.length
-    : Array.isArray(entry.circuit)
-      ? entry.circuit.length
-      : 0;
-  return `sk:${saveKey}|k:${kind}|c:${created}|n:${exCount}`;
-}
-
 /**
  * Merge cloud + local history without dropping either side's sessions.
- * Prefer the entry that has more exercise/circuit detail when keys collide.
+ * Same calendar day keeps one session / rest / stretch — richer entry wins
+ * so a phone with a stale thin save cannot beat a fuller cloud/manual log.
  */
 export function mergeWorkoutHistories(...lists) {
   const map = new Map();
 
-  const score = (entry) => {
-    const exercises = Array.isArray(entry?.exercises)
-      ? entry.exercises.length
-      : 0;
-    const circuit = Array.isArray(entry?.circuit) ? entry.circuit.length : 0;
-    const named = String(entry?.routineName || "").trim() ? 1 : 0;
-    return exercises * 10 + circuit * 10 + named;
-  };
-
   for (const list of lists) {
     if (!Array.isArray(list)) continue;
     for (const entry of list) {
-      const key = historyEntryKey(entry);
+      const key = historyMergeKey(entry);
       if (!key) continue;
       const prev = map.get(key);
-      if (!prev || score(entry) >= score(prev)) {
+      if (!prev || scoreHistoryEntry(entry) >= scoreHistoryEntry(prev)) {
         map.set(key, entry);
       }
     }

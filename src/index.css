@@ -73,3 +73,39 @@ body,
 .animate-fadeSlide {
   animation: fadeSlide 0.22s ease;
 }
+
+/* Landscape / iPad: fluid type + denser media so side-by-side layouts breathe. */
+@media (orientation: landscape) {
+  :root {
+    --app-title: clamp(1.05rem, 2.2vh, 1.45rem);
+    --app-body: clamp(0.85rem, 1.8vh, 1.05rem);
+    --app-mono: clamp(1.5rem, 5.5vh, 2.75rem);
+    --app-media-h: clamp(120px, 42vh, 280px);
+  }
+}
+
+@media (orientation: portrait) {
+  :root {
+    --app-title: 1.125rem;
+    --app-body: 0.875rem;
+    --app-mono: 2.25rem;
+    --app-media-h: min(32vh, 180px);
+  }
+}
+
+.app-fluid-title {
+  font-size: var(--app-title);
+}
+
+.app-fluid-body {
+  font-size: var(--app-body);
+}
+
+.app-fluid-mono {
+  font-size: var(--app-mono);
+}
+
+.app-fluid-media {
+  height: var(--app-media-h);
+  min-height: 100px;
+}

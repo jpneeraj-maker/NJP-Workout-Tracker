@@ -1686,7 +1686,7 @@ setDraftProgram((prev) => {
     {String(day.mode || "").toLowerCase() === "amrap"
       ? `AMRAP ${day.amrapDurationMinutes || 20} min · ${day.exercises?.length || 0} in circuit`
       : String(day.mode || "").toLowerCase() === "emom"
-        ? `EMOM ${day.emomDurationMinutes || day.amrapDurationMinutes || 10} min · ${day.exercises?.length || 0} rotating`
+        ? `EMOM ${day.emomDurationMinutes || day.amrapDurationMinutes || 10} min · ${day.exercises?.length || 0} in circuit`
         : `${day.exercises?.length || 0} exercises${
             day.finisher
               ? ` · ${String(day.finisher.mode || "amrap").toUpperCase()} finisher`
@@ -1783,7 +1783,7 @@ setDraftProgram((prev) => {
       />
       <div className="text-xs text-white/40">
         {String(day.mode || "").toLowerCase() === "emom"
-          ? "One exercise each minute, rotating"
+          ? "Exercises below are one circuit; log rounds each minute"
           : "Exercises below are one circuit"}
       </div>
     </div>

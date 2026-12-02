@@ -324,7 +324,7 @@ export default function WorkoutPreviewPage(props) {
           <>
             EMOM {getEmomDurationMinutes(currentDay)} min
             <span className="text-white/25"> · </span>
-            {currentDay.exercises?.length || 0} rotating
+            {currentDay.exercises?.length || 0} in circuit
           </>
         ) : (
           <>
@@ -451,7 +451,7 @@ export default function WorkoutPreviewPage(props) {
   })}
 </div>
 
-<div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 bg-gradient-to-t from-black via-black/95 to-transparent">
+<div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 bg-gradient-to-t from-black via-black/95 to-transparent landscape:max-w-6xl">
   <div className="space-y-2 rounded-2xl border border-white/10 bg-black/55 backdrop-blur-md p-2">
   {/* Resume Button */}
   {isPausedWorkout && (
