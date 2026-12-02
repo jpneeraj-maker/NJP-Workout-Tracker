@@ -123,4 +123,14 @@ body,
     min-height: var(--app-media-h);
     max-height: none;
   }
+
+  .landing-hero-bg {
+    background-position: center 20%;
+  }
+}
+
+@media (orientation: portrait) {
+  .landing-hero-bg {
+    background-position: center top;
+  }
 }
