@@ -264,7 +264,7 @@ export default function WorkoutPreviewPage(props) {
       <div
         className={
           large
-            ? "flex h-full min-h-0 w-full flex-wrap content-stretch items-stretch gap-2.5"
+            ? "flex w-full flex-wrap gap-2"
             : "flex flex-wrap gap-1.5"
         }
       >
@@ -277,7 +277,7 @@ export default function WorkoutPreviewPage(props) {
               key={idx}
               className={
                 large
-                  ? `flex min-h-[4.75rem] min-w-[5.5rem] flex-1 flex-col items-center justify-center rounded-2xl border px-3 py-3 text-center ${
+                  ? `flex min-w-[5rem] flex-1 flex-col items-center justify-center rounded-xl border px-3 py-2 text-center ${
                       muted
                         ? "border-white/8 bg-white/[0.03] text-white/45"
                         : "border-[#c7a86a33] bg-[#c7a86a12] text-[#e6d7b4]"
@@ -292,7 +292,7 @@ export default function WorkoutPreviewPage(props) {
               <div
                 className={
                   large
-                    ? "text-[11px] uppercase tracking-[0.14em] opacity-60"
+                    ? "text-[10px] uppercase tracking-[0.12em] opacity-60"
                     : "text-[9px] uppercase tracking-wide opacity-60"
                 }
               >
@@ -301,7 +301,7 @@ export default function WorkoutPreviewPage(props) {
               <div
                 className={
                   large
-                    ? "mt-1 text-lg font-semibold leading-tight"
+                    ? "mt-0.5 text-base font-semibold leading-tight"
                     : "text-[11px] font-semibold leading-tight"
                 }
               >
@@ -584,7 +584,7 @@ export default function WorkoutPreviewPage(props) {
                 </div>
               </div>
 
-              <div className="mb-4 flex min-h-0 flex-[0.85] items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-black/50">
+              <div className="mb-4 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-black/50">
                 {detailImage ? (
                   <img
                     src={detailImage}
@@ -600,7 +600,7 @@ export default function WorkoutPreviewPage(props) {
                 )}
               </div>
 
-              <div className="mb-4 flex min-h-0 flex-1 flex-col">
+              <div className="mb-4 shrink-0">
                 {renderSetChips(detailSets, { size: "large" })}
               </div>
             </>
