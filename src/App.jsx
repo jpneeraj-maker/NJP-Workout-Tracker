@@ -1029,13 +1029,15 @@ useEffect(() => {
     amrapEndsAtRef.current = Date.now() + amrapSecondsRemaining * 1000;
   }
 
-  const finisher = isFinisherScreen ? getDayFinisher(currentDay) : null;
+  const activeDay =
+    data?.routines?.[selectedRoutine]?.days?.[selectedDay] || null;
+  const finisher = isFinisherScreen ? getDayFinisher(activeDay) : null;
   const emomMinutes = isFinisherScreen
     ? Number(finisher?.durationMinutes) || 10
-    : getEmomDurationMinutes(currentDay);
+    : getEmomDurationMinutes(activeDay);
   const emomExercises = isFinisherScreen
     ? finisher?.exercises || []
-    : currentDay?.exercises || [];
+    : activeDay?.exercises || [];
 
   const interval = setInterval(() => {
     const remaining = secondsUntil(amrapEndsAtRef.current);
@@ -1081,7 +1083,14 @@ useEffect(() => {
   }, 250);
 
   return () => clearInterval(interval);
-}, [workoutMode, activeWorkoutScreen, isPausedWorkout, currentDay]);
+}, [
+  workoutMode,
+  activeWorkoutScreen,
+  isPausedWorkout,
+  data,
+  selectedRoutine,
+  selectedDay,
+]);
 
 const restCompletedRef = useRef(false);
 
