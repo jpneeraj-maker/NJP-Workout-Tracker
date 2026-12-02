@@ -321,7 +321,8 @@ export default function SettingsPage(props) {
     workoutHistory,
     selectedRoutine,
     setSelectedRoutine,
-    selectedDay
+    selectedDay,
+    onUnsavedChange,
   } = props;
 
   const SETTINGS_ROUTINE_KEY = "settings-active-routine";
@@ -357,11 +358,13 @@ const undoStackRef = useRef([]);
 const coalesceGateRef = useRef(0);
 const exerciseUndoStacksRef = useRef({});
 const exerciseCoalesceGateRef = useRef({});
-const lastPushedDataJsonRef = useRef(null);
+const lastSavedDraftJsonRef = useRef(null);
 const applyingExternalDataRef = useRef(false);
 const nameBeforeEditRef = useRef({});
 const [canUndo, setCanUndo] = useState(false);
 const [exerciseUndoTick, setExerciseUndoTick] = useState(0);
+const [isDirty, setIsDirty] = useState(false);
+const isDirtyRef = useRef(false);
 
 function exerciseUndoKey(routineIndex, dayIndex, exIndex) {
   return `${routineIndex}:${dayIndex}:${exIndex}`;
@@ -523,82 +526,119 @@ useEffect(() => {
   coalesceGateRef.current = 0;
   clearExerciseUndoStacks();
   setDraftProgramRaw(cloned);
-  lastPushedDataJsonRef.current = JSON.stringify(cloned);
+  lastSavedDraftJsonRef.current = JSON.stringify(cloned);
+  setIsDirty(false);
+  isDirtyRef.current = false;
+  onUnsavedChange?.(false);
   setIsInitialized(true);
-}, [data, isInitialized]);
+}, [data, isInitialized, onUnsavedChange]);
+
+// Pull Repo (and other external) edits into the Settings draft only when clean.
+useEffect(() => {
+  if (!isInitialized || !data) return;
+  if (isDirtyRef.current || applyingExternalDataRef.current) return;
+
+  const incoming = normalizeProgramDraft(data);
+  const incomingJson = JSON.stringify(incoming);
+  if (incomingJson === lastSavedDraftJsonRef.current) return;
+
+  applyingExternalDataRef.current = true;
+  setDraftProgramRaw(incoming);
+  lastSavedDraftJsonRef.current = incomingJson;
+  setIsDirty(false);
+  isDirtyRef.current = false;
+  onUnsavedChange?.(false);
+  clearExerciseUndoStacks();
+  Promise.resolve().then(() => {
+    applyingExternalDataRef.current = false;
+  });
+}, [data, isInitialized, onUnsavedChange]);
+
+const [saveStatus, setSaveStatus] = useState("");
 
 useEffect(() => {
-  if (!isInitialized) return;
-  if (applyingExternalDataRef.current) return;
-  if (!draftProgram || !draftProgram.routines) return;
-  if (draftProgram.routines.length === 0) return;
+  if (!isInitialized || !draftProgram) return;
+  const draftJson = JSON.stringify(draftProgram);
+  const dirty = draftJson !== lastSavedDraftJsonRef.current;
+  setIsDirty(dirty);
+  isDirtyRef.current = dirty;
+  onUnsavedChange?.(dirty);
+}, [draftProgram, isInitialized, onUnsavedChange]);
+
+function handleSaveProgram() {
+  if (!draftProgram?.routines?.length) {
+    alert("Nothing to save.");
+    return;
+  }
+
+  setSaveStatus("saving");
 
   const merged = {
     ...draftProgram,
     exerciseRepo: draftProgram.exerciseRepo ?? data?.exerciseRepo,
   };
   const mergedJson = JSON.stringify(merged);
-  if (mergedJson === JSON.stringify(data)) {
-    lastPushedDataJsonRef.current = mergedJson;
+
+  try {
+    localStorage.setItem("workout-app-data", JSON.stringify(merged));
+  } catch (err) {
+    console.error("Local save failed", err);
+    setSaveStatus("");
+    alert("Save failed on this device.");
     return;
   }
 
-  lastPushedDataJsonRef.current = mergedJson;
+  lastSavedDraftJsonRef.current = mergedJson;
+  setIsDirty(false);
+  isDirtyRef.current = false;
+  onUnsavedChange?.(false);
   setData(merged);
-}, [draftProgram]);
 
-// Pull Repo (and other external) edits back into the Settings draft.
-useEffect(() => {
-  if (!isInitialized || !data) return;
-  const dataJson = JSON.stringify(data);
-  if (dataJson === lastPushedDataJsonRef.current) return;
-
-  applyingExternalDataRef.current = true;
-  const cloned = normalizeProgramDraft(data);
-  setDraftProgramRaw(cloned);
-  lastPushedDataJsonRef.current = JSON.stringify(cloned);
-  clearExerciseUndoStacks();
-  Promise.resolve().then(() => {
-    applyingExternalDataRef.current = false;
-  });
-}, [data, isInitialized]);
-
-const [saveStatus, setSaveStatus] = useState("");
-useEffect(() => {
-  if (!draftProgram) return;
-
-  setSaveStatus("saving");
-
-  const timeout = setTimeout(() => {
-    localStorage.setItem(
-      "workout-app-data",
-      JSON.stringify(draftProgram)
+  try {
+    saveLocalRollingBackup(
+      {
+        workoutPlans: merged,
+        workoutHistory,
+        selectedRoutine,
+        selectedDay,
+        exportDate: new Date().toISOString(),
+        version: 1,
+      },
+      "manual-save"
     );
+  } catch {
+    // non-fatal
+  }
 
-    setSaveStatus("Saved");
+  setSaveStatus("Saved");
+  setTimeout(() => setSaveStatus(""), 1500);
+}
 
-    setTimeout(() => {
-      setSaveStatus("");
-    }, 1500);
-  }, 400); // debounce
+function confirmDiscardUnsaved() {
+  if (!isDirtyRef.current) return true;
+  return window.confirm(
+    "You have unsaved changes in Settings.\n\nLeave without saving?"
+  );
+}
 
-  return () => clearTimeout(timeout);
-}, [draftProgram]);
+function requestLeaveSettings(leaveFn) {
+  if (!confirmDiscardUnsaved()) return;
+  isDirtyRef.current = false;
+  setIsDirty(false);
+  onUnsavedChange?.(false);
+  leaveFn();
+}
 
 useEffect(() => {
   const handleBeforeUnload = (e) => {
-    if (saveStatus === "saving") {
-      e.preventDefault();
-      e.returnValue = "";
-    }
+    if (!isDirtyRef.current) return;
+    e.preventDefault();
+    e.returnValue = "";
   };
 
   window.addEventListener("beforeunload", handleBeforeUnload);
-
-  return () => {
-    window.removeEventListener("beforeunload", handleBeforeUnload);
-  };
-}, [saveStatus]);
+  return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+}, []);
 
 const [activeRoutineIndex, setActiveRoutineIndex] = useState(() =>
   readSavedSettingsRoutineIndex()
@@ -1101,6 +1141,17 @@ function downloadBackupPayload(backupData, filenamePrefix = "workout-backup") {
 }
 
 function handleExportBackup() {
+  if (isDirtyRef.current) {
+    const saveFirst = confirm(
+      "You have unsaved Settings changes.\n\nSave them before exporting?"
+    );
+    if (saveFirst) {
+      handleSaveProgram();
+    } else {
+      return;
+    }
+  }
+
   const backupData = buildBackupPayload();
   if (!isBackupPayloadRich(backupData)) {
     alert(
@@ -1187,9 +1238,20 @@ async function handleUploadToCloud() {
 
     console.log("MANUAL UPLOAD START");
 
+    if (isDirtyRef.current) {
+      const saveFirst = confirm(
+        "You have unsaved Settings changes.\n\nSave them before uploading to cloud?"
+      );
+      if (saveFirst) {
+        handleSaveProgram();
+      } else {
+        return;
+      }
+    }
+
     const backupData = buildBackupPayload();
     let safety = evaluateCloudWriteSafety({
-      program: data,
+      program: backupData.workoutPlans,
       history: workoutHistory,
     });
 
@@ -1256,11 +1318,13 @@ return (
   {/* LEFT — Back */}
   <button
     onClick={() => {
-      if (props.settingsSource === "preview") {
-        props.setActiveTab("workout");
-      } else {
-        props.setActiveScreen("landing");
-      }
+      requestLeaveSettings(() => {
+        if (props.settingsSource === "preview") {
+          props.setActiveTab("workout");
+        } else {
+          props.setActiveScreen("landing");
+        }
+      });
     }}
     className="inline-flex items-center gap-2 px-3 py-2 rounded-2xl bg-black/60 backdrop-blur-md text-stone-200 text-base border border-stone-400/40 hover:bg-black/70 active:scale-[0.97] transition"
   >
@@ -2276,16 +2340,22 @@ setDraftProgram((prev) => {
         
 
 <button
-  disabled
-className={`mt-4 w-full rounded-2xl p-3 text-sm font-medium text-white ${
-  "bg-black/60 backdrop-blur-md"
-} ${saveStatus === "saving" ? "opacity-60 cursor-not-allowed" : ""}`}
+  type="button"
+  onClick={handleSaveProgram}
+  disabled={saveStatus === "saving" || !isDirty}
+  className={`mt-4 w-full rounded-2xl p-3 text-sm font-medium transition-all duration-200 active:scale-[0.98] ${
+    isDirty
+      ? "border border-emerald-400/45 bg-emerald-600/85 text-white hover:bg-emerald-500"
+      : "border border-white/10 bg-black/60 text-white/55"
+  } ${saveStatus === "saving" ? "opacity-60 cursor-not-allowed" : ""}`}
 >
 {
   saveStatus === "saving"
     ? "Saving..."
     : saveStatus === "Saved"
     ? "Saved ✓"
+    : isDirty
+    ? "Save changes"
     : "All changes saved"
 }
 </button>

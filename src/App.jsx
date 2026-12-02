@@ -25,10 +25,8 @@ import { workoutData } from "./workoutData.js";
 import { buildBestAvailableProgram } from "./programRecovery.js";
 import { attachLatestStorageImages } from "./storageImageRecovery.js";
 import {
-  appendCloudSnapshot,
   countProgramExercises,
   ensureCloudWriteFrozenByDefault,
-  evaluateCloudWriteSafety,
   isCloudWriteFrozen,
   mergeWorkoutHistories,
   rememberGoodCloudMeta,
@@ -220,6 +218,11 @@ const [isPausedWorkout, setIsPausedWorkout] = useState(
 );
 
 const [settingsSource, setSettingsSource] = useState(null);
+const settingsUnsavedRef = useRef(false);
+
+const handleSettingsUnsavedChange = (dirty) => {
+  settingsUnsavedRef.current = Boolean(dirty);
+};
 
 const [transitionDirection, setTransitionDirection] = useState("forward");
 const [isTransitioning, setIsTransitioning] = useState(false);
@@ -573,115 +576,7 @@ if (cloudWorkoutState?.isPaused === true) {
   loadData();
 }, []);
 
- useEffect(() => {
-    if (!hasLoadedCloudData) return;
-    const timeout = setTimeout(async () => {
-      console.log("🔥 SAVE TRIGGERED", data);
-
-if (isCloudWriteFrozen()) {
-  console.warn(
-    "🧊 Cloud write frozen — skipping Supabase overwrite during recovery"
-  );
-  return;
-}
-
-const hasValidRoutines =
-  data?.routines &&
-  Object.keys(data.routines).length > 0;
-
-const hasValidHistory = Array.isArray(workoutHistory);
-
-if (!hasValidRoutines || !hasValidHistory) {
-  console.warn("⛔ Skipping save — invalid data");
-  return;
-}
-
-const safety = evaluateCloudWriteSafety({
-  program: data,
-  history: workoutHistory,
-});
-if (!safety.ok) {
-  console.warn("⛔ Skipping save —", safety.message);
-  return;
-}
-
-const payload = {
-  workoutPlans: data,
-  workoutHistory,
-  activeWorkoutState: {
-    workoutMode,
-    activeWorkoutScreen,
-    activeExerciseIndex,
-    activeSetIndex,
-    workoutStartTime,
-    workoutSeconds,
-    restSeconds,
-    restPaused,
-    skippedSets,
-    activeScreen,
-    activeTab,
-    finalWorkoutSeconds,
-    isPaused: isPausedWorkout,
-    pausedAt: isPausedWorkout ? Date.now() : null,
-    amrapCircuitsCompleted,
-    amrapSecondsRemaining,
-    amrapPartialEntries,
-  },
-  selectedRoutine,
-  selectedDay,
-  exportDate: new Date().toISOString(),
-  version: 1,
-};
-
-try {
-  saveLocalRollingBackup(payload, "autosave");
-
-  const { error } = await supabase
-    .from("workout_data")
-    .update({ data: payload })
-    .eq("user_id", "default-user");
-
-  if (error) throw error;
-
-  rememberGoodCloudMeta({
-    exerciseCount: safety.exerciseCount,
-    historyLength: safety.historyLength,
-  });
-
-  await appendCloudSnapshot(supabase, {
-    payload,
-    exerciseCount: safety.exerciseCount,
-    historyLength: safety.historyLength,
-    source: "autosave",
-  });
-} catch (err) {
-  console.error("Supabase save failed", err);
-}
-  }, 500);
-
-  return () => clearTimeout(timeout);
-}, [
-  data,
-  workoutHistory,
-  selectedRoutine,
-  selectedDay,
-  workoutMode,
-  activeWorkoutScreen,
-  activeExerciseIndex,
-  activeSetIndex,
-  workoutStartTime,
-  workoutSeconds,
-  restSeconds,
-  restPaused,
-  skippedSets,
-  activeScreen,
-  activeTab,
-  finalWorkoutSeconds,
-  isPausedWorkout,
-  amrapCircuitsCompleted,
-  amrapSecondsRemaining,
-  amrapPartialEntries,
-]);
+// Cloud writes are manual only (Settings → Cloud Upload). No autosave.
 
 useEffect(() => {
   localStorage.setItem("selected-routine", selectedRoutine);
@@ -697,11 +592,23 @@ useEffect(() => {
 }, [workoutHistory]);
 useEffect(() => {
   const handlePopState = () => {
-    if (activeScreen === "app") {
-      setWorkoutMode(false);
-      setExpandedExerciseIndex(null);
-      setActiveScreen("landing");
+    if (activeScreen !== "app") return;
+
+    // Swipe/browser back leaving Settings with unsaved edits.
+    if (activeTab === "settings" && settingsUnsavedRef.current) {
+      const leave = window.confirm(
+        "You have unsaved changes in Settings.\n\nLeave without saving?"
+      );
+      if (!leave) {
+        window.history.pushState({ screen: "app" }, "");
+        return;
+      }
+      settingsUnsavedRef.current = false;
     }
+
+    setWorkoutMode(false);
+    setExpandedExerciseIndex(null);
+    setActiveScreen("landing");
   };
 
   window.addEventListener("popstate", handlePopState);
@@ -709,7 +616,7 @@ useEffect(() => {
   return () => {
     window.removeEventListener("popstate", handlePopState);
   };
-}, [activeScreen]);
+}, [activeScreen, activeTab]);
 
 useEffect(() => {
   if (
@@ -1909,6 +1816,7 @@ if (!isDataLoaded)
     settingsSource={settingsSource}
     setSettingsSource={setSettingsSource}
     navigateWithTransition={navigateWithTransition}
+    onUnsavedChange={handleSettingsUnsavedChange}
   />
 ) : activeTab === "workout" && !workoutMode ? (
 <WorkoutPreviewPage
