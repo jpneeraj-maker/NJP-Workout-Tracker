@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DndContext, closestCenter } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -7,7 +7,6 @@ import {
   useSortable
 } from "@dnd-kit/sortable";
 
-import { useMemo } from "react";
 import { resolveExerciseImage } from "../exerciseCatalog";
 import WheelDial, {
   buildRepValues,
@@ -30,6 +29,7 @@ import {
   getAmrapDurationMinutes,
   isAmrapDay,
 } from "../schema";
+import { playTimerAlert } from "../sounds";
 
 import { CSS } from "@dnd-kit/utilities";
 function SortableExerciseCard({ id, children }) {
@@ -157,6 +157,210 @@ const activeExerciseImage = resolveExerciseImage(
 );
 const loggingMode = inferLoggingMode(activeExercise);
 const loggingMeta = getLoggingModeMeta(loggingMode);
+const isTimeExercise = loggingMode === "time";
+const plannedTimeSecs = Math.max(0, Number(getPlannedValue(activeSet)) || 0);
+
+const setTimerEndsAtRef = useRef(null);
+const setTimerStartedAtRef = useRef(null);
+const setTimerCompletedRef = useRef(false);
+const [setTimerRunning, setSetTimerRunning] = useState(false);
+const [setTimerDisplaySecs, setSetTimerDisplaySecs] = useState(0);
+const [setTimerMode, setSetTimerMode] = useState("countdown"); // countdown | stopwatch
+
+function clearSetTimer() {
+  setTimerEndsAtRef.current = null;
+  setTimerStartedAtRef.current = null;
+  setSetTimerRunning(false);
+}
+
+function getSetTimerElapsedSecs() {
+  const target = Math.max(0, Number(getPlannedValue(activeSet)) || 0);
+  if (setTimerMode === "stopwatch") {
+    if (setTimerStartedAtRef.current) {
+      return Math.max(
+        0,
+        Math.floor((Date.now() - setTimerStartedAtRef.current) / 1000)
+      );
+    }
+    return Math.max(0, setTimerDisplaySecs);
+  }
+
+  if (setTimerCompletedRef.current) return target;
+  if (setTimerEndsAtRef.current) {
+    const remaining = Math.max(
+      0,
+      Math.ceil((setTimerEndsAtRef.current - Date.now()) / 1000)
+    );
+    return Math.max(0, target - remaining);
+  }
+  // Paused countdown: display is remaining.
+  return Math.max(0, target - setTimerDisplaySecs);
+}
+
+function commitSetTimerActual() {
+  if (!isTimeExercise || !activeSet) return;
+  const elapsed = getSetTimerElapsedSecs();
+  const fallback = plannedTimeSecs;
+  const secs = elapsed > 0 ? elapsed : fallback;
+  if (secs <= 0) return;
+  updateSet(
+    activeExerciseIndex,
+    activeSetIndex,
+    "actualReps",
+    String(secs)
+  );
+}
+
+function startSetTimer({ forceStopwatch = false } = {}) {
+  if (!isTimeExercise) return;
+  const target = Math.max(0, Number(getPlannedValue(activeSet)) || 0);
+  setTimerCompletedRef.current = false;
+
+  if (!forceStopwatch && target > 0) {
+    setSetTimerMode("countdown");
+    setTimerStartedAtRef.current = Date.now();
+    setTimerEndsAtRef.current = Date.now() + target * 1000;
+    setSetTimerDisplaySecs(target);
+  } else {
+    setSetTimerMode("stopwatch");
+    setTimerEndsAtRef.current = null;
+    setTimerStartedAtRef.current = Date.now();
+    setSetTimerDisplaySecs(0);
+  }
+  setSetTimerRunning(true);
+}
+
+function pauseSetTimer() {
+  if (!setTimerRunning) return;
+  if (setTimerMode === "countdown" && setTimerEndsAtRef.current) {
+    const remaining = Math.max(
+      0,
+      Math.ceil((setTimerEndsAtRef.current - Date.now()) / 1000)
+    );
+    setSetTimerDisplaySecs(remaining);
+    setTimerEndsAtRef.current = null;
+  } else if (setTimerMode === "stopwatch" && setTimerStartedAtRef.current) {
+    const elapsed = Math.max(
+      0,
+      Math.floor((Date.now() - setTimerStartedAtRef.current) / 1000)
+    );
+    setSetTimerDisplaySecs(elapsed);
+    setTimerStartedAtRef.current = null;
+  }
+  setSetTimerRunning(false);
+}
+
+function resumeSetTimer() {
+  if (setTimerRunning) return;
+  if (setTimerMode === "countdown") {
+    const remaining = Math.max(0, setTimerDisplaySecs);
+    setTimerEndsAtRef.current = Date.now() + remaining * 1000;
+    setTimerStartedAtRef.current = Date.now() - (plannedTimeSecs - remaining) * 1000;
+  } else {
+    const elapsed = Math.max(0, setTimerDisplaySecs);
+    setTimerStartedAtRef.current = Date.now() - elapsed * 1000;
+  }
+  setSetTimerRunning(true);
+}
+
+// Auto-start set timer when a time-based set becomes active.
+useEffect(() => {
+  if (
+    !workoutMode ||
+    activeWorkoutScreen !== "active" ||
+    !isTimeExercise ||
+    !activeSet
+  ) {
+    clearSetTimer();
+    return;
+  }
+
+  startSetTimer();
+  return () => {
+    clearSetTimer();
+  };
+  // Re-arm only when the active set identity changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [
+  workoutMode,
+  activeWorkoutScreen,
+  isTimeExercise,
+  activeExerciseIndex,
+  activeSetIndex,
+]);
+
+// Tick + catch up after backgrounding.
+useEffect(() => {
+  if (
+    !setTimerRunning ||
+    !workoutMode ||
+    activeWorkoutScreen !== "active" ||
+    !isTimeExercise
+  ) {
+    return;
+  }
+
+  const tick = () => {
+    if (setTimerMode === "countdown" && setTimerEndsAtRef.current) {
+      const remaining = Math.max(
+        0,
+        Math.ceil((setTimerEndsAtRef.current - Date.now()) / 1000)
+      );
+      setSetTimerDisplaySecs(remaining);
+      if (remaining <= 0 && !setTimerCompletedRef.current) {
+        setTimerCompletedRef.current = true;
+        setSetTimerRunning(false);
+        const target = Math.max(0, Number(getPlannedValue(activeSet)) || 0);
+        updateSet(
+          activeExerciseIndex,
+          activeSetIndex,
+          "actualReps",
+          String(target || 0)
+        );
+        playTimerAlert();
+      }
+      return;
+    }
+
+    if (setTimerMode === "stopwatch" && setTimerStartedAtRef.current) {
+      setSetTimerDisplaySecs(
+        Math.max(
+          0,
+          Math.floor((Date.now() - setTimerStartedAtRef.current) / 1000)
+        )
+      );
+    }
+  };
+
+  tick();
+  const id = setInterval(tick, 250);
+  const onVisibility = () => {
+    if (document.visibilityState === "visible") tick();
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+  return () => {
+    clearInterval(id);
+    document.removeEventListener("visibilitychange", onVisibility);
+  };
+}, [
+  setTimerRunning,
+  setTimerMode,
+  workoutMode,
+  activeWorkoutScreen,
+  isTimeExercise,
+  activeExerciseIndex,
+  activeSetIndex,
+  activeSet,
+  updateSet,
+]);
+
+function handleAdvanceWithSetTimer() {
+  if (isTimeExercise) {
+    commitSetTimerActual();
+    clearSetTimer();
+  }
+  advanceWorkout();
+}
 
 const weightDialValues = useMemo(() => {
   if (loggingMode === "band") {
@@ -670,6 +874,75 @@ const repDialValues = useMemo(
                     ) : null}
                   </div>
 
+                  {isTimeExercise ? (
+                    <div className="mb-4 rounded-2xl border border-emerald-400/25 bg-emerald-500/10 p-4">
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <div className="text-[11px] uppercase tracking-[0.2em] text-emerald-200/70">
+                          Set timer
+                        </div>
+                        <div className="text-[11px] text-white/45">
+                          {setTimerMode === "countdown"
+                            ? plannedTimeSecs > 0
+                              ? `Target ${plannedTimeSecs}s`
+                              : "Countdown"
+                            : "Stopwatch"}
+                          {setTimerMode === "countdown" &&
+                          setTimerDisplaySecs <= 0 &&
+                          !setTimerRunning
+                            ? " · Done"
+                            : setTimerRunning
+                              ? " · Running"
+                              : " · Paused"}
+                        </div>
+                      </div>
+
+                      <div className="mb-4 flex justify-center">
+                        <div className="flex h-36 w-36 items-center justify-center rounded-full border-4 border-emerald-400/45 bg-black/30 sm:h-40 sm:w-40">
+                          <div className="text-center">
+                            <div className="font-mono text-4xl text-white sm:text-5xl">
+                              {formatTime(setTimerDisplaySecs)}
+                            </div>
+                            <div className="mt-1 text-[10px] uppercase tracking-[0.2em] text-white/45">
+                              {setTimerMode === "countdown"
+                                ? "Remaining"
+                                : "Elapsed"}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (setTimerRunning) pauseSetTimer();
+                            else resumeSetTimer();
+                          }}
+                          className="rounded-xl border border-white/15 bg-black/40 py-2.5 text-sm text-white/85 active:scale-[0.98]"
+                        >
+                          {setTimerRunning ? "Pause" : "Resume"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startSetTimer()}
+                          className="rounded-xl border border-emerald-400/35 bg-emerald-600/20 py-2.5 text-sm text-emerald-100 active:scale-[0.98]"
+                        >
+                          Restart
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            pauseSetTimer();
+                            commitSetTimerActual();
+                          }}
+                          className="rounded-xl border border-white/15 bg-black/40 py-2.5 text-sm text-white/85 active:scale-[0.98]"
+                        >
+                          Use time
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
                   <div className="mb-4 rounded-2xl border border-white/10 bg-black/25 p-4">
                     <div className="mb-3 flex items-center justify-between gap-2">
                       <div className="text-[11px] uppercase tracking-[0.2em] text-white/50">
@@ -744,7 +1017,7 @@ const repDialValues = useMemo(
             {activeExercise && activeSet ? (
               <div className="mt-3 shrink-0 space-y-2.5 border-t border-white/10 pt-3">
                 <button
-                  onClick={advanceWorkout}
+                  onClick={handleAdvanceWithSetTimer}
                   className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-medium text-white shadow-lg active:scale-[0.98] transition-all"
                 >
                   {isFinalSetOfWorkout
@@ -757,6 +1030,7 @@ const repDialValues = useMemo(
                 <div className="flex gap-2">
                   <button
                     onClick={() => {
+                      clearSetTimer();
                       if (activeSetIndex > 0) {
                         setActiveSetIndex((prev) => prev - 1);
                       } else if (activeExerciseIndex > 0) {
@@ -774,6 +1048,7 @@ const repDialValues = useMemo(
 
                   <button
                     onClick={() => {
+                      clearSetTimer();
                       setSkippedSets((prev) => prev + 1);
                       advanceWorkout();
                     }}
@@ -783,7 +1058,10 @@ const repDialValues = useMemo(
                   </button>
 
                   <button
-                    onClick={skipExercise}
+                    onClick={() => {
+                      clearSetTimer();
+                      skipExercise();
+                    }}
                     className="flex-1 rounded-xl border border-orange-500/35 bg-orange-600/15 py-2.5 text-sm text-orange-300 active:scale-95 transition-all"
                   >
                     Skip Exercise
