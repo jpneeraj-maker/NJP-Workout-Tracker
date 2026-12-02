@@ -167,354 +167,436 @@ export default function WorkoutPreviewPage(props) {
     }, "forward");
   }
 
-  return (
-  <>
+  function resumePausedWorkout() {
+    const saved = JSON.parse(
+      localStorage.getItem("active-workout-state") || "null"
+    );
 
-<div className="pt-5 mb-3 grid grid-cols-[auto_1fr] items-center gap-2">
+    if (saved?.selectedRoutine !== undefined) {
+      setSelectedRoutine(saved.selectedRoutine);
+    }
+    if (saved?.selectedDay !== undefined) {
+      setSelectedDay(saved.selectedDay);
+    }
+    if (saved?.activeExerciseIndex !== undefined) {
+      setActiveExerciseIndex(saved.activeExerciseIndex);
+    }
+    if (saved?.activeSetIndex !== undefined) {
+      setActiveSetIndex(saved.activeSetIndex);
+    }
+    if (saved?.workoutSeconds !== undefined) {
+      setWorkoutSeconds(Number(saved.workoutSeconds) || 0);
+    }
+    if (saved?.restSeconds !== undefined) {
+      setRestSeconds(saved.restSeconds || 0);
+    }
 
-  {/* LEFT — Back */}
-  <button
-        onClick={() => {
-        if (props.settingsSource === "preview") {
-        props.setActiveTab("workout");
-        } else {
-         props.setActiveScreen("landing");
-         }
-        }}
-    className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-black/60 backdrop-blur-md text-white text-base border-white/10 hover:bg-black/70 active:scale-[0.97] transition"
-  >
-  <ArrowLeft size={10} />
-  </button>
+    setRestPaused(false);
+    setIsPausedWorkout(false);
+    setActiveWorkoutScreen(saved?.activeWorkoutScreen || "active");
+    setActiveTab("workout");
+    setWorkoutMode(true);
+    if (saved?.workoutStartTime) {
+      const elapsed = Math.max(
+        0,
+        Math.floor((Date.now() - Number(saved.workoutStartTime)) / 1000)
+      );
+      setWorkoutSeconds(elapsed);
+    }
+    playFootballWhistle();
+  }
 
-  {/* CENTER — Selected routine dropdown */}
-  <div className="relative min-w-0" ref={routineMenuRef}>
-    <button
-      type="button"
-      onClick={() => setRoutineMenuOpen((open) => !open)}
-      aria-haspopup="listbox"
-      aria-expanded={routineMenuOpen}
-      className="w-full inline-flex items-center justify-between gap-2 pl-2.5 pr-3 py-1.5 rounded-xl text-sm text-white/90 border border-white/15 bg-black/30 hover:bg-black/45 active:scale-[0.98] transition"
-    >
-      <span className="flex min-w-0 items-center gap-2.5">
-        <span className="h-7 w-[3px] shrink-0 rounded-full bg-[#c7a86a]/80" />
-        <span className="min-w-0 text-left">
-          <span className="block text-[10px] uppercase tracking-[0.14em] text-white/40 leading-none mb-0.5">
-            Routine
-          </span>
-          <span className="block truncate font-semibold text-[#f0e6d0]">
-            {selectedRoutineName}
-          </span>
-        </span>
-      </span>
-      <ChevronDown
-        size={16}
-        className={`shrink-0 text-white/60 transition-transform ${
-          routineMenuOpen ? "rotate-180" : ""
-        }`}
-      />
-    </button>
+  const startLabel = isAmrapDay(currentDay)
+    ? "Start AMRAP"
+    : isEmomDay(currentDay)
+      ? "Start EMOM"
+      : "Start Workout";
 
-    {routineMenuOpen && (
-      <div
-        role="listbox"
-        className="absolute left-0 right-0 top-[calc(100%+6px)] z-40 overflow-hidden rounded-xl border border-white/15 bg-black/95 backdrop-blur-md shadow-[0_12px_40px_rgba(0,0,0,0.55)]"
-      >
-        <div className="max-h-56 overflow-y-auto py-1">
-          {routineKeys.length <= 1 ? (
-            <div className="px-3 py-3 text-xs text-white/45">
-              No other routines available
+  const dayMeta = currentDay ? (
+    <>
+      {currentDay.name}
+      <span className="text-white/25"> · </span>
+      {isAmrapDay(currentDay) ? (
+        <>
+          AMRAP {getAmrapDurationMinutes(currentDay)} min
+          <span className="text-white/25"> · </span>
+          {currentDay.exercises?.length || 0} in circuit
+        </>
+      ) : isEmomDay(currentDay) ? (
+        <>
+          EMOM {getEmomDurationMinutes(currentDay)} min
+          <span className="text-white/25"> · </span>
+          {currentDay.exercises?.length || 0} in circuit
+        </>
+      ) : (
+        <>
+          {currentDay.exercises?.length || 0}{" "}
+          {(currentDay.exercises?.length || 0) === 1 ? "exercise" : "exercises"}
+          {getDayFinisher(currentDay) ? (
+            <>
+              <span className="text-white/25"> · </span>
+              {String(getDayFinisher(currentDay).mode).toUpperCase()} finisher{" "}
+              {getDayFinisher(currentDay).durationMinutes} min
+            </>
+          ) : null}
+        </>
+      )}
+    </>
+  ) : null;
+
+  const detailIndex =
+    expandedExerciseIndex ??
+    (currentDay?.exercises?.length ? 0 : null);
+  const detailExercise =
+    detailIndex == null ? null : currentDay?.exercises?.[detailIndex] || null;
+  const detailImage = detailExercise
+    ? resolveExerciseImage(detailExercise, data, {
+        routineName: selectedRoutineName,
+      })
+    : null;
+  const detailSets = detailExercise?.sets || [];
+
+  function renderSetChips(sets, { limit = null } = {}) {
+    const list = limit == null ? sets : sets.slice(0, limit);
+    const extra = limit == null ? 0 : Math.max(0, sets.length - limit);
+    return (
+      <div className="flex flex-wrap gap-1.5">
+        {list.map((set, idx) => {
+          const muted = isWarmOrRamp(set);
+          const weight = getSetWeight(set) || "-";
+          const reps = getSetReps(set) || "-";
+          return (
+            <div
+              key={idx}
+              className={`rounded-lg border px-2 py-1.5 text-center min-w-[3.4rem] ${
+                muted
+                  ? "border-white/8 bg-white/[0.03] text-white/45"
+                  : "border-[#c7a86a33] bg-[#c7a86a12] text-[#e6d7b4]"
+              }`}
+            >
+              <div className="text-[9px] uppercase tracking-wide opacity-60">
+                {idx + 1}
+              </div>
+              <div className="text-[11px] font-semibold leading-tight">
+                {weight}×{reps}
+              </div>
             </div>
-          ) : (
-            routineKeys.map((routineKey) => {
-              const isSelected = String(routineKey) === String(selectedRoutine);
-              return (
+          );
+        })}
+        {extra > 0 && (
+          <div className="self-center rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5 text-[11px] text-white/45">
+            +{extra} more
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const startActions = (
+    <div className="space-y-2 rounded-2xl border border-white/10 bg-black/55 p-2 backdrop-blur-md">
+      {isPausedWorkout && (
+        <button
+          onClick={resumePausedWorkout}
+          className="w-full rounded-xl border border-[#c7a86a55] bg-transparent p-3.5 text-sm font-semibold text-[#d7c7a4] transition-all duration-150 active:scale-[0.97]"
+        >
+          Resume Workout
+        </button>
+      )}
+      <button
+        onClick={startWorkout}
+        className="w-full rounded-xl bg-gradient-to-r from-[#c7a86a]/80 to-[#d7c7a4]/75 p-3.5 text-sm font-semibold text-black shadow-[0_0_24px_rgba(199,168,106,0.4)] transition-all duration-150 active:scale-[0.97] landscape:p-4 landscape:text-base"
+      >
+        {startLabel}
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Shared header */}
+      <div className="mb-3 grid shrink-0 grid-cols-[auto_1fr] items-center gap-2 pt-5 landscape:mb-4 landscape:grid-cols-[auto_minmax(0,1fr)_auto] landscape:gap-3">
+        <button
+          onClick={() => {
+            if (props.settingsSource === "preview") {
+              props.setActiveTab("workout");
+            } else {
+              props.setActiveScreen("landing");
+            }
+          }}
+          className="inline-flex items-center gap-2 rounded-2xl border-white/10 bg-black/60 px-4 py-2 text-base text-white backdrop-blur-md transition hover:bg-black/70 active:scale-[0.97]"
+        >
+          <ArrowLeft size={10} />
+        </button>
+
+        <div className="relative min-w-0" ref={routineMenuRef}>
+          <button
+            type="button"
+            onClick={() => setRoutineMenuOpen((open) => !open)}
+            aria-haspopup="listbox"
+            aria-expanded={routineMenuOpen}
+            className="inline-flex w-full items-center justify-between gap-2 rounded-xl border border-white/15 bg-black/30 py-1.5 pl-2.5 pr-3 text-sm text-white/90 transition hover:bg-black/45 active:scale-[0.98]"
+          >
+            <span className="flex min-w-0 items-center gap-2.5">
+              <span className="h-7 w-[3px] shrink-0 rounded-full bg-[#c7a86a]/80" />
+              <span className="min-w-0 text-left">
+                <span className="mb-0.5 block text-[10px] uppercase leading-none tracking-[0.14em] text-white/40">
+                  Routine
+                </span>
+                <span className="block truncate font-semibold text-[#f0e6d0] app-fluid-title">
+                  {selectedRoutineName}
+                </span>
+              </span>
+            </span>
+            <ChevronDown
+              size={16}
+              className={`shrink-0 text-white/60 transition-transform ${
+                routineMenuOpen ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+
+          {routineMenuOpen && (
+            <div
+              role="listbox"
+              className="absolute left-0 right-0 top-[calc(100%+6px)] z-40 overflow-hidden rounded-xl border border-white/15 bg-black/95 shadow-[0_12px_40px_rgba(0,0,0,0.55)] backdrop-blur-md"
+            >
+              <div className="max-h-56 overflow-y-auto py-1">
+                {routineKeys.length <= 1 ? (
+                  <div className="px-3 py-3 text-xs text-white/45">
+                    No other routines available
+                  </div>
+                ) : (
+                  routineKeys.map((routineKey) => {
+                    const isSelected =
+                      String(routineKey) === String(selectedRoutine);
+                    return (
+                      <button
+                        key={routineKey}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        onClick={() => switchRoutine(routineKey)}
+                        className={`w-full px-3 py-2.5 text-left text-sm transition ${
+                          isSelected
+                            ? "bg-[#c7a86a]/20 text-[#d7c7a4]"
+                            : "text-white/85 hover:bg-white/5"
+                        }`}
+                      >
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="truncate">
+                            {getRoutineName(data?.routines, routineKey)}
+                          </span>
+                          {isSelected && (
+                            <span className="shrink-0 text-[#c7a86a]">✓</span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="border-t border-white/10">
                 <button
-                  key={routineKey}
                   type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  onClick={() => switchRoutine(routineKey)}
-                  className={`w-full px-3 py-2.5 text-left text-sm transition ${
-                    isSelected
-                      ? "bg-[#c7a86a]/20 text-[#d7c7a4]"
-                      : "text-white/85 hover:bg-white/5"
-                  }`}
+                  onClick={openRoutineEditor}
+                  className="w-full px-3 py-2.5 text-left text-sm text-white/80 transition hover:bg-white/5 active:scale-[0.99]"
                 >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="truncate">
-                      {getRoutineName(data?.routines, routineKey)}
-                    </span>
-                    {isSelected && (
-                      <span className="shrink-0 text-[#c7a86a]">✓</span>
-                    )}
-                  </span>
+                  Edit routines
                 </button>
-              );
-            })
+              </div>
+            </div>
           )}
         </div>
 
-        <div className="border-t border-white/10">
-          <button
-            type="button"
-            onClick={openRoutineEditor}
-            className="w-full px-3 py-2.5 text-left text-sm text-white/80 hover:bg-white/5 active:scale-[0.99] transition"
-          >
-            Edit routines
-          </button>
-        </div>
+        {currentDay && (
+          <div className="col-span-2 hidden min-w-0 px-1 text-right text-xs text-white/45 landscape:col-span-1 landscape:block app-fluid-body">
+            {dayMeta}
+          </div>
+        )}
       </div>
-    )}
-  </div>
 
-</div>
+      {/* Day Selector */}
+      <div className="relative mb-4 shrink-0">
+        <div className="rounded-2xl border border-white/10 bg-black/30 p-1 backdrop-blur-md">
+          <div className="flex gap-1 overflow-x-auto no-scrollbar landscape:gap-1.5">
+            {currentRoutine?.days?.map((day, index) => {
+              const exerciseCount = day.exercises?.length || 0;
+              const isSelected = index === selectedDay;
+              return (
+                <button
+                  key={index}
+                  type="button"
+                  onClick={() => {
+                    setSelectedDay(index);
+                    setExpandedExerciseIndex(null);
+                  }}
+                  className={`shrink-0 rounded-xl px-3.5 py-2 text-left transition-all duration-200 active:scale-[0.98] landscape:px-4 landscape:py-2.5 ${
+                    isSelected
+                      ? "bg-[#c7a86a] text-black shadow-[0_0_18px_rgba(199,168,106,0.35)]"
+                      : "text-white/75 hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <div
+                    className={`whitespace-nowrap text-sm leading-tight ${
+                      isSelected ? "font-semibold" : "font-medium"
+                    }`}
+                  >
+                    {day.name}
+                  </div>
+                  <div
+                    className={`mt-0.5 whitespace-nowrap text-[10px] uppercase tracking-wide ${
+                      isSelected ? "text-black/55" : "text-white/35"
+                    }`}
+                  >
+                    {exerciseCount}{" "}
+                    {exerciseCount === 1 ? "exercise" : "exercises"}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="pointer-events-none absolute inset-y-0 left-0 w-4 rounded-l-2xl bg-gradient-to-r from-black/50 to-transparent landscape:hidden" />
+        <div className="pointer-events-none absolute inset-y-0 right-0 w-4 rounded-r-2xl bg-gradient-to-l from-black/50 to-transparent landscape:hidden" />
+      </div>
 
-    {/* Day Selector — segmented rail */}
-    <div className="relative mb-4">
-      <div className="rounded-2xl border border-white/10 bg-black/30 p-1 backdrop-blur-md">
-        <div className="flex gap-1 overflow-x-auto no-scrollbar">
-          {currentRoutine?.days?.map((day, index) => {
-            const exerciseCount = day.exercises?.length || 0;
-            const isSelected = index === selectedDay;
+      {currentDay && (
+        <div className="mb-3 px-1 text-xs text-white/45 landscape:hidden">
+          {dayMeta}
+        </div>
+      )}
+
+      {/* Portrait list + Landscape two-pane */}
+      <div className="landscape:flex landscape:min-h-[calc(100dvh-12rem)] landscape:flex-1 landscape:gap-5 landscape:pb-2">
+        {/* Exercise list */}
+        <div className="space-y-3 pb-24 landscape:min-h-0 landscape:w-[min(48%,420px)] landscape:shrink-0 landscape:space-y-2 landscape:overflow-y-auto landscape:pb-2">
+          {currentDay?.exercises?.map((exercise, i) => {
+            const isExpanded = expandedExerciseIndex === i;
+            const isActiveDetail = detailIndex === i;
+            const sets = exercise.sets || [];
+            const exerciseImage = resolveExerciseImage(exercise, data, {
+              routineName: selectedRoutineName,
+            });
+
             return (
-              <button
-                key={index}
-                type="button"
-                onClick={() => setSelectedDay(index)}
-                className={`shrink-0 rounded-xl px-3.5 py-2 text-left transition-all duration-200 active:scale-[0.98] ${
-                  isSelected
-                    ? "bg-[#c7a86a] text-black shadow-[0_0_18px_rgba(199,168,106,0.35)]"
-                    : "text-white/75 hover:bg-white/5 hover:text-white"
+              <div
+                key={i}
+                onClick={() =>
+                  setExpandedExerciseIndex(isExpanded ? null : i)
+                }
+                className={`relative cursor-pointer overflow-hidden rounded-3xl border bg-black/40 backdrop-blur-md transition-all duration-200 active:scale-[0.98] landscape:rounded-2xl ${
+                  isExpanded || isActiveDetail
+                    ? "border-[#c7a86a66] shadow-[0_0_28px_rgba(199,168,106,0.28)]"
+                    : "border-white/10 shadow-[0_0_12px_rgba(0,0,0,0.25)]"
                 }`}
               >
                 <div
-                  className={`text-sm whitespace-nowrap leading-tight ${
-                    isSelected ? "font-semibold" : "font-medium"
+                  className={`absolute right-0 top-0 flex h-full items-center justify-center overflow-hidden bg-black/70 transition-all duration-300 landscape:w-[34%] ${
+                    isExpanded ? "w-[44%]" : "w-[38%]"
                   }`}
                 >
-                  {day.name}
+                  {exerciseImage ? (
+                    <img
+                      src={exerciseImage}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <div className="h-full w-full bg-gradient-to-br from-[#1a1814] via-[#0d0d0d] to-black" />
+                  )}
+                  <div className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-black/70 via-black/25 to-transparent" />
                 </div>
+
                 <div
-                  className={`mt-0.5 text-[10px] whitespace-nowrap uppercase tracking-wide ${
-                    isSelected ? "text-black/55" : "text-white/35"
+                  className={`relative p-4 transition-all duration-300 landscape:p-3.5 landscape:pr-[36%] ${
+                    isExpanded ? "pr-[46%]" : "pr-[40%]"
                   }`}
                 >
-                  {exerciseCount} {exerciseCount === 1 ? "exercise" : "exercises"}
+                  <div className="flex items-start gap-2.5">
+                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#c7a86a40] text-[11px] text-[#d7c7a4]/70">
+                      {i + 1}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium leading-snug text-white">
+                        {exercise.name}
+                      </div>
+                      <div className="mt-1 text-[11px] text-white/40">
+                        {getExerciseSummary(exercise)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Portrait-only inline expand */}
+                  <div
+                    className={`overflow-hidden transition-all duration-300 landscape:hidden ${
+                      isExpanded
+                        ? "mt-3 max-h-[220px] opacity-100"
+                        : "max-h-0 opacity-0"
+                    }`}
+                  >
+                    {renderSetChips(sets, { limit: 4 })}
+                  </div>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
-      </div>
-      <div className="pointer-events-none absolute inset-y-0 left-0 w-4 rounded-l-2xl bg-gradient-to-r from-black/50 to-transparent" />
-      <div className="pointer-events-none absolute inset-y-0 right-0 w-4 rounded-r-2xl bg-gradient-to-l from-black/50 to-transparent" />
-    </div>
 
-    {currentDay && (
-      <div className="mb-3 px-1 text-xs text-white/45">
-        {currentDay.name}
-        <span className="text-white/25"> · </span>
-        {isAmrapDay(currentDay) ? (
-          <>
-            AMRAP {getAmrapDurationMinutes(currentDay)} min
-            <span className="text-white/25"> · </span>
-            {currentDay.exercises?.length || 0} in circuit
-          </>
-        ) : isEmomDay(currentDay) ? (
-          <>
-            EMOM {getEmomDurationMinutes(currentDay)} min
-            <span className="text-white/25"> · </span>
-            {currentDay.exercises?.length || 0} in circuit
-          </>
-        ) : (
-          <>
-            {currentDay.exercises?.length || 0}{" "}
-            {(currentDay.exercises?.length || 0) === 1
-              ? "exercise"
-              : "exercises"}
-            {getDayFinisher(currentDay) ? (
-              <>
-                <span className="text-white/25"> · </span>
-                {String(getDayFinisher(currentDay).mode).toUpperCase()} finisher{" "}
-                {getDayFinisher(currentDay).durationMinutes} min
-              </>
-            ) : null}
-          </>
-        )}
-      </div>
-    )}
-
-{/* EXERCISE CARDS */}
-<div className="space-y-3 pb-24">
-  {currentDay?.exercises?.map((exercise, i) => {
-    const isExpanded = expandedExerciseIndex === i;
-    const sets = exercise.sets || [];
-    const visibleSets = sets.slice(0, 4);
-    const extraSets = Math.max(0, sets.length - 4);
-    const exerciseImage = resolveExerciseImage(exercise, data, {
-      routineName: selectedRoutineName,
-    });
-
-    return (
-    <div
-      key={i}
-      onClick={() =>
-        setExpandedExerciseIndex(isExpanded ? null : i)
-      }
-      className={`relative rounded-3xl border bg-black/40 backdrop-blur-md overflow-hidden cursor-pointer transition-all duration-200 active:scale-[0.98] ${
-        isExpanded
-          ? "border-[#c7a86a66] shadow-[0_0_28px_rgba(199,168,106,0.28)]"
-          : "border-white/10 shadow-[0_0_12px_rgba(0,0,0,0.25)]"
-      }`}
-    >
-      {/* IMAGE */}
-      <div
-        className={`absolute right-0 top-0 flex h-full items-center justify-center overflow-hidden bg-black/70 transition-all duration-300 ${
-          isExpanded ? "w-[44%]" : "w-[38%]"
-        }`}
-      >
-        {exerciseImage ? (
-          <img
-            src={exerciseImage}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            className="h-full w-full object-contain"
-          />
-        ) : (
-          <div className="h-full w-full bg-gradient-to-br from-[#1a1814] via-[#0d0d0d] to-black" />
-        )}
-        <div className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-black/70 via-black/25 to-transparent" />
-      </div>
-
-      {/* CONTENT */}
-      <div
-        className={`relative p-4 transition-all duration-300 ${
-          isExpanded ? "pr-[46%]" : "pr-[40%]"
-        }`}
-      >
-        <div className="flex items-start gap-2.5">
-          <div className="mt-0.5 w-7 h-7 shrink-0 flex items-center justify-center rounded-full border border-[#c7a86a40] text-[11px] text-[#d7c7a4]/70">
-            {i + 1}
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <div className="text-white font-medium text-sm leading-snug">
-              {exercise.name}
-            </div>
-            <div className="mt-1 text-[11px] text-white/40">
-              {getExerciseSummary(exercise)}
-            </div>
-          </div>
-        </div>
-
-        <div
-          className={`transition-all duration-300 overflow-hidden ${
-            isExpanded
-              ? "max-h-[220px] opacity-100 mt-3"
-              : "max-h-0 opacity-0"
-          }`}
-        >
-          <div className="flex flex-wrap gap-1.5">
-            {visibleSets.map((set, idx) => {
-              const muted = isWarmOrRamp(set);
-              const weight = getSetWeight(set) || "-";
-              const reps = getSetReps(set) || "-";
-              return (
-                <div
-                  key={idx}
-                  className={`rounded-lg border px-2 py-1.5 text-center min-w-[3.4rem] ${
-                    muted
-                      ? "border-white/8 bg-white/[0.03] text-white/45"
-                      : "border-[#c7a86a33] bg-[#c7a86a12] text-[#e6d7b4]"
-                  }`}
-                >
-                  <div className="text-[9px] uppercase tracking-wide opacity-60">
-                    {idx + 1}
+        {/* Landscape detail pane */}
+        <div className="hidden min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/10 bg-black/40 p-4 backdrop-blur-md landscape:flex">
+          {detailExercise ? (
+            <>
+              <div className="mb-3 flex shrink-0 items-start gap-3">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#c7a86a40] text-xs text-[#d7c7a4]/80">
+                  {(detailIndex ?? 0) + 1}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold text-white app-fluid-title">
+                    {detailExercise.name}
                   </div>
-                  <div className="text-[11px] font-semibold leading-tight">
-                    {weight}×{reps}
+                  <div className="mt-1 text-xs text-white/45 app-fluid-body">
+                    {getExerciseSummary(detailExercise)}
                   </div>
                 </div>
-              );
-            })}
-            {extraSets > 0 && (
-              <div className="rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5 text-[11px] text-white/45 self-center">
-                +{extraSets} more
               </div>
-            )}
-          </div>
+
+              <div className="mb-4 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-black/50">
+                {detailImage ? (
+                  <img
+                    src={detailImage}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="h-full max-h-full w-full object-contain"
+                  />
+                ) : (
+                  <div className="text-sm uppercase tracking-[0.3em] text-white/25">
+                    No Image
+                  </div>
+                )}
+              </div>
+
+              <div className="mb-4 shrink-0">
+                {renderSetChips(detailSets)}
+              </div>
+            </>
+          ) : (
+            <div className="flex flex-1 items-center justify-center text-sm text-white/40">
+              Select a day with exercises
+            </div>
+          )}
+
+          <div className="mt-auto shrink-0 pt-2">{startActions}</div>
         </div>
       </div>
+
+      {/* Portrait fixed start bar */}
+      <div className="fixed bottom-0 left-1/2 w-full max-w-md -translate-x-1/2 bg-gradient-to-t from-black via-black/95 to-transparent px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 landscape:hidden">
+        {startActions}
+      </div>
     </div>
-    );
-  })}
-</div>
-
-<div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 bg-gradient-to-t from-black via-black/95 to-transparent landscape:max-w-6xl">
-  <div className="space-y-2 rounded-2xl border border-white/10 bg-black/55 backdrop-blur-md p-2">
-  {/* Resume Button */}
-  {isPausedWorkout && (
-    <button
-      onClick={() => {
-        const saved = JSON.parse(
-          localStorage.getItem("active-workout-state") || "null"
-        );
-
-        if (saved?.selectedRoutine !== undefined) {
-          setSelectedRoutine(saved.selectedRoutine);
-        }
-        if (saved?.selectedDay !== undefined) {
-          setSelectedDay(saved.selectedDay);
-        }
-        if (saved?.activeExerciseIndex !== undefined) {
-          setActiveExerciseIndex(saved.activeExerciseIndex);
-        }
-        if (saved?.activeSetIndex !== undefined) {
-          setActiveSetIndex(saved.activeSetIndex);
-        }
-        if (saved?.workoutSeconds !== undefined) {
-          setWorkoutSeconds(Number(saved.workoutSeconds) || 0);
-        }
-        if (saved?.restSeconds !== undefined) {
-          setRestSeconds(saved.restSeconds || 0);
-        }
-
-        setRestPaused(false);
-        setIsPausedWorkout(false);
-        setActiveWorkoutScreen(saved?.activeWorkoutScreen || "active");
-        setActiveTab("workout");
-        setWorkoutMode(true);
-        // Catch up display immediately after resume (intervals may be throttled).
-        if (saved?.workoutStartTime) {
-          const elapsed = Math.max(
-            0,
-            Math.floor((Date.now() - Number(saved.workoutStartTime)) / 1000)
-          );
-          setWorkoutSeconds(elapsed);
-        }
-        playFootballWhistle();
-      }}
-      className="w-full rounded-xl p-3.5 text-sm font-semibold border border-[#c7a86a55] bg-transparent text-[#d7c7a4] transition-all duration-150 active:scale-[0.97]"
-    >
-      Resume Workout
-    </button>
-  )}
-
-  {/* Start Fresh */}
-  <button
-    onClick={startWorkout}
-    className="w-full rounded-xl p-3.5 text-sm font-semibold bg-gradient-to-r from-[#c7a86a]/80 to-[#d7c7a4]/75 text-black shadow-[0_0_24px_rgba(199,168,106,0.4)] transition-all duration-150 active:scale-[0.97]"
-  >
-    {isAmrapDay(currentDay)
-      ? "Start AMRAP"
-      : isEmomDay(currentDay)
-        ? "Start EMOM"
-        : "Start Workout"}
-  </button>
-  </div>
-</div>
-
-  </>
-);
+  );
 }
