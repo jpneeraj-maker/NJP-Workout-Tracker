@@ -1902,6 +1902,7 @@ if (!isDataLoaded)
     setData={setData} 
     workoutHistory={workoutHistory}
     selectedRoutine={selectedRoutine}
+    setSelectedRoutine={setSelectedRoutine}
     selectedDay={selectedDay}
     setActiveScreen={setActiveScreen}
     setActiveTab={setActiveTab}

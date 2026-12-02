@@ -317,8 +317,25 @@ export default function SettingsPage(props) {
     setData, 
     workoutHistory,
     selectedRoutine,
+    setSelectedRoutine,
     selectedDay
   } = props;
+
+  const SETTINGS_ROUTINE_KEY = "settings-active-routine";
+
+  function readSavedSettingsRoutineIndex() {
+    try {
+      const saved = localStorage.getItem(SETTINGS_ROUTINE_KEY);
+      if (saved !== null && saved !== "") {
+        const n = Number(saved);
+        if (Number.isFinite(n) && n >= 0) return n;
+      }
+    } catch {
+      // ignore
+    }
+    const fromWorkout = Number(selectedRoutine);
+    return Number.isFinite(fromWorkout) && fromWorkout >= 0 ? fromWorkout : 0;
+  }
 
  const [draftProgram, setDraftProgramRaw] = useState({
   routines: [
@@ -580,12 +597,31 @@ useEffect(() => {
   };
 }, [saveStatus]);
 
-const [activeRoutineIndex, setActiveRoutineIndex] = useState(0);
+const [activeRoutineIndex, setActiveRoutineIndex] = useState(() =>
+  readSavedSettingsRoutineIndex()
+);
+
+// Remember the routine open in Settings across close/reopen.
 useEffect(() => {
-  if (selectedRoutine !== undefined) {
-    setActiveRoutineIndex(selectedRoutine);
+  try {
+    localStorage.setItem(SETTINGS_ROUTINE_KEY, String(activeRoutineIndex));
+  } catch {
+    // ignore
   }
-}, [selectedRoutine]);
+  if (typeof setSelectedRoutine === "function") {
+    setSelectedRoutine(String(activeRoutineIndex));
+  }
+}, [activeRoutineIndex, setSelectedRoutine]);
+
+// Keep index valid if routines are deleted/imported.
+useEffect(() => {
+  const len = Array.isArray(draftProgram?.routines)
+    ? draftProgram.routines.length
+    : 0;
+  if (len > 0 && activeRoutineIndex >= len) {
+    setActiveRoutineIndex(len - 1);
+  }
+}, [draftProgram?.routines, activeRoutineIndex]);
 
 useEffect(() => {
   if (!routineMenuOpen) return;
