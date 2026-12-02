@@ -706,7 +706,7 @@ export default function ExerciseRepoPage({
                   {section.items.length}
                 </div>
               </div>
-              <div className="space-y-2">
+              <div className="space-y-2 landscape:grid landscape:grid-cols-2 landscape:gap-2 landscape:space-y-0">
                 {section.items.map((item) => {
                   const selected = selectedKeys.has(item.key);
                   return (
@@ -743,7 +743,7 @@ export default function ExerciseRepoPage({
                           }
                           openImagePicker(item.key);
                         }}
-                        className="relative h-12 w-20 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-black/70 active:scale-95 disabled:opacity-100"
+                        className="relative h-12 w-20 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-black/70 active:scale-95 disabled:opacity-100 landscape:h-14 landscape:w-24"
                         title={unifyMode ? "Select exercise" : "Change image"}
                       >
                         {item.image ? (
