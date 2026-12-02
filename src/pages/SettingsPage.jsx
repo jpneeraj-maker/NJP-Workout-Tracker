@@ -302,6 +302,9 @@ export default function SettingsPage(props) {
   const [showProgramExport, setShowProgramExport] = useState(false);
   const [showDeleteRoutineConfirm, setShowDeleteRoutineConfirm] =
     useState(false);
+  const [showAddRoutineSheet, setShowAddRoutineSheet] = useState(false);
+  const [addRoutineStep, setAddRoutineStep] = useState("choose"); // choose | copy
+  const [copySourceIndex, setCopySourceIndex] = useState(0);
   const [exportScope, setExportScope] = useState("all-routines");
   const [exportRoutineIndexes, setExportRoutineIndexes] = useState([]);
   const [exportDayRoutineIndex, setExportDayRoutineIndex] = useState(0);
@@ -800,16 +803,31 @@ async function handleProgramCopy() {
   }
 }
 
-function addRoutine() {
-  const copy = confirm("Copy last routine?");
+function openAddRoutineSheet() {
+  setAddRoutineStep("choose");
+  setCopySourceIndex(activeRoutineIndex);
+  setShowAddRoutineSheet(true);
+  setRoutineMenuOpen(false);
+}
 
+function closeAddRoutineSheet() {
+  setShowAddRoutineSheet(false);
+  setAddRoutineStep("choose");
+}
+
+function createRoutineFromSource(sourceIndex) {
   setDraftProgram((prev) => {
     const updated = JSON.parse(JSON.stringify(prev));
     const list = updated.routines;
     let newRoutine;
 
-    if (copy && list.length > 0) {
-      newRoutine = JSON.parse(JSON.stringify(list[list.length - 1]));
+    if (
+      sourceIndex !== null &&
+      sourceIndex !== undefined &&
+      sourceIndex >= 0 &&
+      sourceIndex < list.length
+    ) {
+      newRoutine = JSON.parse(JSON.stringify(list[sourceIndex]));
       newRoutine.name = `${newRoutine.name || "Routine"} (copy)`;
     } else {
       newRoutine = {
@@ -823,7 +841,15 @@ function addRoutine() {
   });
 
   setActiveRoutineIndex(routinesArray.length);
-  setRoutineMenuOpen(false);
+  closeAddRoutineSheet();
+}
+
+function addBlankRoutine() {
+  createRoutineFromSource(null);
+}
+
+function addCopiedRoutine() {
+  createRoutineFromSource(copySourceIndex);
 }
 
 function requestDeleteActiveRoutine() {
@@ -1341,7 +1367,7 @@ return (
         <div className="border-t border-white/10">
           <button
             type="button"
-            onClick={addRoutine}
+            onClick={openAddRoutineSheet}
             className="w-full px-3 py-2.5 text-left text-sm text-stone-300 hover:bg-white/5 active:scale-[0.99] transition"
           >
             + Add routine
@@ -2345,6 +2371,104 @@ className={`mt-4 w-full rounded-2xl p-3 text-sm font-medium text-white ${
           }}
         />
       </div>
+
+      {showAddRoutineSheet ? (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/80 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8 backdrop-blur-sm sm:items-center">
+          <div className="w-full max-w-md rounded-3xl border border-stone-400/35 bg-[#0c0c0c] p-4 shadow-2xl shadow-black/60">
+            {addRoutineStep === "choose" ? (
+              <>
+                <div className="mb-2 text-lg font-semibold text-white">
+                  New routine
+                </div>
+                <div className="mb-4 text-sm text-white/70">
+                  Start blank, or duplicate an existing routine.
+                </div>
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={addBlankRoutine}
+                    className="w-full rounded-xl border border-white/15 bg-black/40 py-3 text-sm font-medium text-white/90 transition active:scale-[0.98] hover:bg-white/5"
+                  >
+                    Blank routine
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCopySourceIndex(activeRoutineIndex);
+                      setAddRoutineStep("copy");
+                    }}
+                    disabled={!routinesArray.length}
+                    className="w-full rounded-xl border border-stone-400/40 bg-stone-500/15 py-3 text-sm font-semibold text-stone-100 transition active:scale-[0.98] hover:bg-stone-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Duplicate a routine…
+                  </button>
+                  <button
+                    type="button"
+                    onClick={closeAddRoutineSheet}
+                    className="w-full rounded-xl border border-white/10 bg-transparent py-3 text-sm font-medium text-white/60 transition active:scale-[0.98] hover:bg-white/5"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="mb-2 text-lg font-semibold text-white">
+                  Duplicate which routine?
+                </div>
+                <div className="mb-3 text-sm text-white/70">
+                  Currently open is selected by default.
+                </div>
+                <div className="mb-4 max-h-56 overflow-y-auto rounded-xl border border-white/10">
+                  {routinesArray.map((routine, index) => {
+                    const selected = index === copySourceIndex;
+                    return (
+                      <button
+                        key={index}
+                        type="button"
+                        onClick={() => setCopySourceIndex(index)}
+                        className={`flex w-full items-center justify-between gap-2 border-b border-white/5 px-3 py-2.5 text-left text-sm last:border-b-0 transition ${
+                          selected
+                            ? "bg-stone-400/15 text-stone-100"
+                            : "text-white/85 hover:bg-white/5"
+                        }`}
+                      >
+                        <span className="min-w-0 break-words">
+                          {routine.name || `Routine ${index + 1}`}
+                          {index === activeRoutineIndex ? (
+                            <span className="ml-2 text-[11px] text-white/45">
+                              (open)
+                            </span>
+                          ) : null}
+                        </span>
+                        {selected ? (
+                          <span className="shrink-0 text-stone-300">✓</span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAddRoutineStep("choose")}
+                    className="flex-1 rounded-xl border border-white/15 bg-black/40 py-3 text-sm font-medium text-white/85 transition active:scale-[0.98] hover:bg-white/5"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={addCopiedRoutine}
+                    className="flex-1 rounded-xl border border-stone-400/40 bg-stone-500/80 py-3 text-sm font-semibold text-white transition active:scale-[0.98] hover:bg-stone-400"
+                  >
+                    Duplicate
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      ) : null}
 
       {showDeleteRoutineConfirm ? (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/80 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8 backdrop-blur-sm sm:items-center">
