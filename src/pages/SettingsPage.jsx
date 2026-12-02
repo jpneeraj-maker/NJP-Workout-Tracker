@@ -11,16 +11,14 @@ import {
 } from "lucide-react";
 import { supabase } from "../supabaseClient";
 import {
+  buildExerciseCatalog as buildRepoCatalog,
   findExistingCatalogMatch,
   renameExerciseEverywhere,
   resolveExerciseImage,
   setRepoImageForName,
   upsertRepoEntry,
 } from "../exerciseCatalog";
-import {
-  uploadExerciseImage,
-  deleteExerciseImageByUrl,
-} from "../exerciseImageUpload";
+import { deleteExerciseImageByUrl } from "../exerciseImageUpload";
 import { normalizeExerciseName } from "../exerciseImages";
 import {
   appendCloudSnapshot,
@@ -297,7 +295,6 @@ function EditorSection({ title, summary, open, onToggle, children }) {
 
 export default function SettingsPage(props) {
   const [isInitialized, setIsInitialized] = useState(false);
-  const [uploadingImageKey, setUploadingImageKey] = useState(null);
   const [routineMenuOpen, setRoutineMenuOpen] = useState(false);
   const [showProgramExport, setShowProgramExport] = useState(false);
   const [showDeleteRoutineConfirm, setShowDeleteRoutineConfirm] =
@@ -312,7 +309,8 @@ export default function SettingsPage(props) {
   const [exportCatalogRoutineIndex, setExportCatalogRoutineIndex] = useState(0);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportNotice, setExportNotice] = useState("");
-  const imageInputRef = useRef(null);
+  const [showRepoImagePicker, setShowRepoImagePicker] = useState(false);
+  const [repoImageSearch, setRepoImageSearch] = useState("");
   const pendingImageTargetRef = useRef(null);
   const routineMenuRef = useRef(null);
   const {
@@ -1098,52 +1096,55 @@ useEffect(() => {
   return () => window.removeEventListener("keydown", handleKeyDown);
 }, [canUndo, exerciseUndoTick, expandedExercises, activeRoutineIndex]);
 
-function openExerciseImagePicker(dayIndex, exIndex) {
-  pendingImageTargetRef.current = { dayIndex, exIndex };
-  imageInputRef.current?.click();
+function listRepoImagesForPicker() {
+  const catalog = buildRepoCatalog(draftProgram || data || {});
+  const seen = new Set();
+  const list = [];
+
+  for (const item of catalog) {
+    const url = String(item?.image || "").trim();
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    list.push({
+      key: item.key,
+      name: item.name || "Exercise",
+      image: url,
+      muscleGroup: item.muscleGroup || "",
+    });
+  }
+
+  return list.sort((a, b) =>
+    String(a.name).localeCompare(String(b.name), undefined, {
+      sensitivity: "base",
+    })
+  );
 }
 
-async function handleExerciseImageSelected(event) {
-  const file = event.target.files?.[0];
-  const target = pendingImageTargetRef.current;
-  event.target.value = "";
-  pendingImageTargetRef.current = null;
+function openExerciseImagePicker(dayIndex, exIndex) {
+  pendingImageTargetRef.current = { dayIndex, exIndex };
+  setRepoImageSearch("");
+  setShowRepoImagePicker(true);
+}
 
-  if (!file || !target) return;
+function closeRepoImagePicker() {
+  setShowRepoImagePicker(false);
+  setRepoImageSearch("");
+  pendingImageTargetRef.current = null;
+}
+
+function applyRepoImageToExercise(imageUrl) {
+  const target = pendingImageTargetRef.current;
+  if (!target || !imageUrl) return;
 
   const { dayIndex, exIndex } = target;
-  const key = `${dayIndex}-${exIndex}`;
   const exercise =
     draftProgram?.routines?.[activeRoutineIndex]?.days?.[dayIndex]
       ?.exercises?.[exIndex];
-
   if (!exercise) return;
 
-  setUploadingImageKey(key);
-
-  try {
-    const previousUrl =
-      typeof exercise.image === "string" && exercise.image.startsWith("http")
-        ? exercise.image
-        : null;
-    const { url } = await uploadExerciseImage(file, {
-      name: exercise.name || "exercise",
-    });
-
-    // Write through repo + every matching exercise name across the program.
-    setDraftProgram((prev) =>
-      setRepoImageForName(prev, exercise.name || "New Exercise", url)
-    );
-
-    if (previousUrl && previousUrl !== url) {
-      await deleteExerciseImageByUrl(previousUrl);
-    }
-  } catch (err) {
-    console.error("Exercise image upload failed", err);
-    alert(err?.message || "Image upload failed");
-  } finally {
-    setUploadingImageKey(null);
-  }
+  const name = String(exercise.name || "").trim() || "New Exercise";
+  setDraftProgram((prev) => setRepoImageForName(prev, name, imageUrl));
+  closeRepoImagePicker();
 }
 
 async function removeExerciseImage(dayIndex, exIndex) {
@@ -1391,13 +1392,6 @@ async function handleUploadToCloud() {
 
 return (    
     <>
-  <input
-    ref={imageInputRef}
-    type="file"
-    accept="image/*"
-    className="hidden"
-    onChange={handleExerciseImageSelected}
-  />
 <div className="mb-3 grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-1.5 pt-3 sm:gap-2">
   {/* LEFT — Back */}
   <button
@@ -1786,8 +1780,6 @@ setDraftProgram((prev) => {
   className="flex items-start gap-3 p-4 cursor-pointer"
 >
   {(() => {
-    const imageKey = `${dayIndex}-${exIndex}`;
-    const isUploading = uploadingImageKey === imageKey;
     const previewSrc = resolveExerciseImage(exercise, draftProgram, {
       routineName: selectedRoutineName,
     });
@@ -1800,10 +1792,9 @@ setDraftProgram((prev) => {
       >
         <button
           type="button"
-          disabled={isUploading}
           onClick={() => openExerciseImagePicker(dayIndex, exIndex)}
-          className="relative h-14 w-24 overflow-hidden rounded-xl border border-white/10 bg-black/70 transition active:scale-[0.97] disabled:opacity-60"
-          title={hasCustomImage ? "Replace image" : "Upload image"}
+          className="relative h-14 w-24 overflow-hidden rounded-xl border border-white/10 bg-black/70 transition active:scale-[0.97]"
+          title={hasCustomImage ? "Choose from repo" : "Choose from repo"}
         >
           {previewSrc ? (
             <img
@@ -1819,15 +1810,14 @@ setDraftProgram((prev) => {
             </span>
           )}
           <span className="absolute inset-x-0 bottom-0 bg-black/65 py-0.5 text-center text-[9px] uppercase tracking-wide text-white/80">
-            {isUploading ? "..." : hasCustomImage ? "Change" : "Add"}
+            {hasCustomImage ? "Change" : "Repo"}
           </span>
         </button>
         {hasCustomImage && (
           <button
             type="button"
-            disabled={isUploading}
             onClick={() => removeExerciseImage(dayIndex, exIndex)}
-            className="text-[10px] text-red-300/80 hover:text-red-300 disabled:opacity-50"
+            className="text-[10px] text-red-300/80 hover:text-red-300"
           >
             Remove
           </button>
@@ -2522,6 +2512,97 @@ setDraftProgram((prev) => {
           }}
         />
       </div>
+
+      {showRepoImagePicker ? (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/80 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8 backdrop-blur-sm sm:items-center">
+          <div className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-stone-400/35 bg-[#0c0c0c] p-4 shadow-2xl shadow-black/60">
+            <div className="mb-2 flex items-start justify-between gap-3">
+              <div>
+                <div className="text-lg font-semibold text-white">
+                  Choose from repo
+                </div>
+                <div className="mt-1 text-sm text-white/65">
+                  Upload new images in the Exercise Repo tab first.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeRepoImagePicker}
+                className="rounded-lg p-2 text-white/55 hover:bg-white/5 hover:text-white"
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <input
+              type="search"
+              value={repoImageSearch}
+              onChange={(e) => setRepoImageSearch(e.target.value)}
+              placeholder="Search exercises…"
+              className="mb-3 w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-sm text-white outline-none placeholder:text-white/35"
+            />
+
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-0.5">
+              {(() => {
+                const q = repoImageSearch.trim().toLowerCase();
+                const images = listRepoImagesForPicker().filter((entry) => {
+                  if (!q) return true;
+                  const hay = `${entry.name} ${entry.muscleGroup}`.toLowerCase();
+                  return hay.includes(q);
+                });
+
+                if (!images.length) {
+                  return (
+                    <div className="rounded-2xl border border-white/10 bg-black/40 px-3 py-8 text-center text-sm text-white/55">
+                      {q
+                        ? "No matching repo images."
+                        : "No images in the Exercise Repo yet. Add them there, Save, then come back."}
+                    </div>
+                  );
+                }
+
+                return images.map((entry) => (
+                  <button
+                    key={`${entry.key}-${entry.image}`}
+                    type="button"
+                    onClick={() => applyRepoImageToExercise(entry.image)}
+                    className="w-full overflow-hidden rounded-2xl border border-white/12 bg-black/45 text-left transition active:scale-[0.99] hover:border-stone-400/40 hover:bg-black/60"
+                  >
+                    <div className="flex h-44 items-center justify-center bg-black/70 sm:h-52">
+                      <img
+                        src={entry.image}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-contain"
+                      />
+                    </div>
+                    <div className="border-t border-white/10 px-3 py-2.5">
+                      <div className="text-sm font-medium text-white">
+                        {entry.name}
+                      </div>
+                      {entry.muscleGroup ? (
+                        <div className="mt-0.5 text-[11px] uppercase tracking-[0.12em] text-white/40">
+                          {entry.muscleGroup}
+                        </div>
+                      ) : null}
+                    </div>
+                  </button>
+                ));
+              })()}
+            </div>
+
+            <button
+              type="button"
+              onClick={closeRepoImagePicker}
+              className="mt-3 w-full rounded-xl border border-white/15 bg-black/40 py-3 text-sm font-medium text-white/85 transition active:scale-[0.98] hover:bg-white/5"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {showAddRoutineSheet ? (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/80 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8 backdrop-blur-sm sm:items-center">
