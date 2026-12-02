@@ -57,39 +57,44 @@ export default function LandingPage({
     setActiveScreen("app");
   };
 
-  const utilityButtons = (
-    <>
-      <button
-        type="button"
-        aria-label="Exercise Repo"
-        title="Exercise Repo"
-        onClick={openRepo}
-        className={`${baseBtn} h-11 w-11 border-amber-400/45 text-[#d7c7a4] landscape:h-12 landscape:w-12`}
-      >
-        <Images size={17} strokeWidth={1.6} />
-      </button>
+  const utilityButtons = ({ size = "portrait" } = {}) => {
+    const isLandscape = size === "landscape";
+    const box = isLandscape ? "h-16 w-20 rounded-2xl" : "h-11 w-11";
+    const icon = isLandscape ? 26 : 17;
+    return (
+      <>
+        <button
+          type="button"
+          aria-label="Exercise Repo"
+          title="Exercise Repo"
+          onClick={openRepo}
+          className={`${baseBtn} ${box} border-amber-400/45 text-[#d7c7a4]`}
+        >
+          <Images size={icon} strokeWidth={1.6} />
+        </button>
 
-      <button
-        type="button"
-        aria-label="Analytics"
-        title="Analytics"
-        onClick={openAnalytics}
-        className={`${baseBtn} h-11 w-11 border-emerald-400/45 text-[#d7c7a4] landscape:h-12 landscape:w-12`}
-      >
-        <ChartNoAxesCombined size={17} strokeWidth={1.6} />
-      </button>
+        <button
+          type="button"
+          aria-label="Analytics"
+          title="Analytics"
+          onClick={openAnalytics}
+          className={`${baseBtn} ${box} border-emerald-400/45 text-[#d7c7a4]`}
+        >
+          <ChartNoAxesCombined size={icon} strokeWidth={1.6} />
+        </button>
 
-      <button
-        type="button"
-        aria-label="Settings"
-        title="Settings"
-        onClick={openSettings}
-        className={`${baseBtn} h-11 w-11 border-stone-400/40 text-[#d7c7a4] landscape:h-12 landscape:w-12`}
-      >
-        <Settings size={17} strokeWidth={1.6} />
-      </button>
-    </>
-  );
+        <button
+          type="button"
+          aria-label="Settings"
+          title="Settings"
+          onClick={openSettings}
+          className={`${baseBtn} ${box} border-stone-400/40 text-[#d7c7a4]`}
+        >
+          <Settings size={icon} strokeWidth={1.6} />
+        </button>
+      </>
+    );
+  };
 
   const primaryButtons = ({ size = "portrait" } = {}) => {
     const isLandscape = size === "landscape";
@@ -100,9 +105,11 @@ export default function LandingPage({
           aria-label="Stretch"
           title="Stretch"
           onClick={openStretch}
-          className={`${baseBtn} h-16 w-16 border-sky-400/50 text-[#d7c7a4]`}
+          className={`${baseBtn} border-sky-400/50 text-[#d7c7a4] ${
+            isLandscape ? "h-20 w-28 rounded-2xl" : "h-16 w-16"
+          }`}
         >
-          <PersonStanding size={isLandscape ? 28 : 26} strokeWidth={1.7} />
+          <PersonStanding size={isLandscape ? 34 : 26} strokeWidth={1.7} />
         </button>
 
         <button
@@ -111,10 +118,10 @@ export default function LandingPage({
           title="Workout"
           onClick={openWorkout}
           className={`${baseBtn} rounded-2xl border-2 border-[#c7a86a] text-[#d7c7a4] shadow-[0_0_28px_rgba(199,168,106,0.22)] ${
-            isLandscape ? "h-[4.75rem] w-44" : "h-16 w-36 sm:w-40"
+            isLandscape ? "h-24 w-56" : "h-16 w-36 sm:w-40"
           }`}
         >
-          <Dumbbell size={isLandscape ? 36 : 32} strokeWidth={1.75} />
+          <Dumbbell size={isLandscape ? 42 : 32} strokeWidth={1.75} />
         </button>
 
         <button
@@ -122,9 +129,11 @@ export default function LandingPage({
           aria-label="History"
           title="History"
           onClick={openHistory}
-          className={`${baseBtn} h-16 w-16 border-violet-400/45 text-[#d7c7a4]`}
+          className={`${baseBtn} border-violet-400/45 text-[#d7c7a4] ${
+            isLandscape ? "h-20 w-28 rounded-2xl" : "h-16 w-16"
+          }`}
         >
-          <History size={isLandscape ? 28 : 26} strokeWidth={1.7} />
+          <History size={isLandscape ? 34 : 26} strokeWidth={1.7} />
         </button>
       </>
     );
@@ -151,12 +160,12 @@ export default function LandingPage({
 
         {/* Portrait: top-left utility stack */}
         <div className="absolute left-0 top-0 z-10 flex flex-col gap-2 pt-[max(0.85rem,env(safe-area-inset-top))] pl-[max(0.85rem,env(safe-area-inset-left))] landscape:hidden">
-          {utilityButtons}
+          {utilityButtons({ size: "portrait" })}
         </div>
 
         {/* Landscape: left utility rail */}
-        <div className="absolute left-0 top-1/2 z-10 hidden -translate-y-1/2 flex-col gap-3 pl-[max(1rem,env(safe-area-inset-left))] landscape:flex">
-          {utilityButtons}
+        <div className="absolute left-0 top-1/2 z-10 hidden -translate-y-1/2 flex-col gap-7 pl-[max(1.25rem,env(safe-area-inset-left))] landscape:flex">
+          {utilityButtons({ size: "landscape" })}
         </div>
 
         {/* Landscape: brand lockup */}
@@ -170,7 +179,7 @@ export default function LandingPage({
         </div>
 
         {/* Landscape: right primary CTA rail */}
-        <div className="absolute right-0 top-1/2 z-10 hidden -translate-y-1/2 flex-col items-center gap-4 pr-[max(1.25rem,env(safe-area-inset-right))] animate-[fadeIn_0.7s_ease_forwards] landscape:flex">
+        <div className="absolute right-0 top-1/2 z-10 hidden -translate-y-1/2 flex-col items-center gap-8 pr-[max(1.5rem,env(safe-area-inset-right))] animate-[fadeIn_0.7s_ease_forwards] landscape:flex">
           {primaryButtons({ size: "landscape" })}
         </div>
       </div>
