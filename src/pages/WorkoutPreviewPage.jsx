@@ -466,6 +466,14 @@ export default function WorkoutPreviewPage(props) {
         setActiveWorkoutScreen(saved?.activeWorkoutScreen || "active");
         setActiveTab("workout");
         setWorkoutMode(true);
+        // Catch up display immediately after resume (intervals may be throttled).
+        if (saved?.workoutStartTime) {
+          const elapsed = Math.max(
+            0,
+            Math.floor((Date.now() - Number(saved.workoutStartTime)) / 1000)
+          );
+          setWorkoutSeconds(elapsed);
+        }
         playFootballWhistle();
       }}
       className="w-full rounded-xl p-3.5 text-sm font-semibold border border-[#c7a86a55] bg-transparent text-[#d7c7a4] transition-all duration-150 active:scale-[0.97]"

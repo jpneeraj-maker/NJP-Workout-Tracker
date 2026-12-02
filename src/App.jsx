@@ -315,6 +315,39 @@ const [amrapPartialEntries, setAmrapPartialEntries] = useState(
   savedWorkoutState.amrapPartialEntries ?? []
 );
 
+const restEndsAtRef = useRef(
+  Number.isFinite(Number(savedWorkoutState.restEndsAt))
+    ? Number(savedWorkoutState.restEndsAt)
+    : null
+);
+const amrapEndsAtRef = useRef(
+  Number.isFinite(Number(savedWorkoutState.amrapEndsAt))
+    ? Number(savedWorkoutState.amrapEndsAt)
+    : null
+);
+
+function beginRestCountdown(seconds = 60) {
+  const secs = Math.max(0, Number(seconds) || 0);
+  setRestSeconds(secs);
+  setRestPaused(false);
+  restEndsAtRef.current = Date.now() + secs * 1000;
+}
+
+function clearRestDeadline() {
+  restEndsAtRef.current = null;
+}
+
+function beginAmrapCountdown(seconds) {
+  const secs = Math.max(0, Number(seconds) || 0);
+  setAmrapSecondsRemaining(secs);
+  amrapEndsAtRef.current = Date.now() + secs * 1000;
+}
+
+function secondsUntil(deadline) {
+  if (!Number.isFinite(Number(deadline))) return null;
+  return Math.max(0, Math.ceil((Number(deadline) - Date.now()) / 1000));
+}
+
 function buildActiveWorkoutSnapshot(overrides = {}) {
   return {
     workoutMode,
@@ -325,6 +358,7 @@ function buildActiveWorkoutSnapshot(overrides = {}) {
     workoutSeconds,
     restSeconds,
     restPaused,
+    restEndsAt: restEndsAtRef.current,
     skippedSets,
     activeScreen,
     activeTab,
@@ -335,7 +369,10 @@ function buildActiveWorkoutSnapshot(overrides = {}) {
     pausedAt: isPausedWorkout ? Date.now() : null,
     amrapCircuitsCompleted,
     amrapSecondsRemaining,
+    amrapEndsAt: amrapEndsAtRef.current,
     amrapPartialEntries,
+    stretchStartTime,
+    stretchSeconds,
     ...overrides,
   };
 }
@@ -368,7 +405,11 @@ sessionRef.current = {
   amrapCircuitsCompleted,
   amrapSecondsRemaining,
   amrapPartialEntries,
+  stretchStartTime,
+  stretchSeconds,
 };
+
+const syncTimersRef = useRef(() => {});
 
 useEffect(() => {
   writeActiveWorkoutSnapshot(buildActiveWorkoutSnapshot());
@@ -391,13 +432,59 @@ useEffect(() => {
   amrapCircuitsCompleted,
   amrapSecondsRemaining,
   amrapPartialEntries,
+  stretchStartTime,
+  stretchSeconds,
 ]);
 
-// PWA close / background: treat an active workout as paused so reopen can resume.
+// Persist while backgrounded; only mark paused on full pagehide (PWA close).
+// Switching apps must NOT freeze the live workout/rest UI.
 useEffect(() => {
-  const flushAsPausedIfNeeded = () => {
+  const persistLiveSession = () => {
+    const s = sessionRef.current;
+    if (!s.workoutMode && !s.isPausedWorkout) return;
+
+    let workoutSecs = s.workoutSeconds;
+    if (s.workoutMode && s.workoutStartTime && !s.isPausedWorkout) {
+      workoutSecs = Math.max(
+        0,
+        Math.floor((Date.now() - s.workoutStartTime) / 1000)
+      );
+    }
+
+    let restSecs = s.restSeconds;
+    if (restEndsAtRef.current && !s.restPaused) {
+      restSecs = secondsUntil(restEndsAtRef.current) ?? restSecs;
+    }
+
+    let amrapSecs = s.amrapSecondsRemaining;
+    if (amrapEndsAtRef.current && s.activeWorkoutScreen === "amrap-active") {
+      amrapSecs = secondsUntil(amrapEndsAtRef.current) ?? amrapSecs;
+    }
+
+    let stretchSecs = s.stretchSeconds;
+    if (s.activeWorkoutScreen === "stretch" && s.stretchStartTime) {
+      stretchSecs = Math.max(
+        0,
+        Math.floor((Date.now() - s.stretchStartTime) / 1000)
+      );
+    }
+
+    writeActiveWorkoutSnapshot({
+      ...s,
+      workoutSeconds: workoutSecs,
+      restSeconds: restSecs,
+      amrapSecondsRemaining: amrapSecs,
+      stretchSeconds: stretchSecs,
+      restEndsAt: restEndsAtRef.current,
+      amrapEndsAt: amrapEndsAtRef.current,
+    });
+  };
+
+  const flushPausedForColdStart = () => {
     const s = sessionRef.current;
     if (!s.workoutMode) return;
+
+    persistLiveSession();
 
     writeActiveWorkoutSnapshot({
       ...s,
@@ -406,6 +493,8 @@ useEffect(() => {
       activeScreen: "app",
       activeTab: "workout",
       pausedAt: Date.now(),
+      restEndsAt: restEndsAtRef.current,
+      amrapEndsAt: amrapEndsAtRef.current,
     });
 
     setIsPausedWorkout(true);
@@ -415,13 +504,17 @@ useEffect(() => {
   };
 
   const onVisibility = () => {
-    if (document.visibilityState === "hidden") flushAsPausedIfNeeded();
+    if (document.visibilityState === "hidden") {
+      persistLiveSession();
+      return;
+    }
+    syncTimersRef.current?.();
   };
 
-  window.addEventListener("pagehide", flushAsPausedIfNeeded);
+  window.addEventListener("pagehide", flushPausedForColdStart);
   document.addEventListener("visibilitychange", onVisibility);
   return () => {
-    window.removeEventListener("pagehide", flushAsPausedIfNeeded);
+    window.removeEventListener("pagehide", flushPausedForColdStart);
     document.removeEventListener("visibilitychange", onVisibility);
   };
 }, []);
@@ -627,6 +720,19 @@ if (sessionToRestore) {
     setAmrapPartialEntries(sessionToRestore.amrapPartialEntries);
   }
 
+  if (Number.isFinite(Number(sessionToRestore.restEndsAt))) {
+    restEndsAtRef.current = Number(sessionToRestore.restEndsAt);
+  }
+  if (Number.isFinite(Number(sessionToRestore.amrapEndsAt))) {
+    amrapEndsAtRef.current = Number(sessionToRestore.amrapEndsAt);
+  }
+  if (sessionToRestore.stretchStartTime !== undefined) {
+    setStretchStartTime(sessionToRestore.stretchStartTime);
+  }
+  if (sessionToRestore.stretchSeconds !== undefined) {
+    setStretchSeconds(sessionToRestore.stretchSeconds);
+  }
+
   // Land on preview with Resume (paused), matching intentional pause UX.
   setIsPausedWorkout(true);
   setWorkoutMode(false);
@@ -639,6 +745,8 @@ if (sessionToRestore) {
     activeScreen: "app",
     activeTab: "workout",
     pausedAt: Date.now(),
+    restEndsAt: restEndsAtRef.current,
+    amrapEndsAt: amrapEndsAtRef.current,
   });
 } else {
   if (cloudSelectedRoutine !== undefined) {
@@ -808,11 +916,14 @@ useEffect(() => {
   }
 
   const interval = setInterval(() => {
-    setWorkoutSeconds((prev) => prev + 1);
+    if (!workoutStartTime) return;
+    setWorkoutSeconds(
+      Math.max(0, Math.floor((Date.now() - workoutStartTime) / 1000))
+    );
   }, 1000);
 
   return () => clearInterval(interval);
-}, [workoutMode, restPaused, activeWorkoutScreen]);
+}, [workoutMode, restPaused, activeWorkoutScreen, workoutStartTime]);
 
 useEffect(() => {
   if (!workoutMode || activeWorkoutScreen !== "stretch") {
@@ -820,11 +931,14 @@ useEffect(() => {
   }
 
   const interval = setInterval(() => {
-    setStretchSeconds((prev) => prev + 1);
+    if (!stretchStartTime) return;
+    setStretchSeconds(
+      Math.max(0, Math.floor((Date.now() - stretchStartTime) / 1000))
+    );
   }, 1000);
 
   return () => clearInterval(interval);
-}, [workoutMode, activeWorkoutScreen]);
+}, [workoutMode, activeWorkoutScreen, stretchStartTime]);
 
 const amrapCompletedRef = useRef(false);
 
@@ -843,21 +957,24 @@ useEffect(() => {
     return;
   }
 
+  if (!amrapEndsAtRef.current && amrapSecondsRemaining > 0) {
+    amrapEndsAtRef.current = Date.now() + amrapSecondsRemaining * 1000;
+  }
+
   const interval = setInterval(() => {
-    setAmrapSecondsRemaining((prev) => {
-      if (prev <= 1) {
-        if (!amrapCompletedRef.current) {
-          amrapCompletedRef.current = true;
-          playTimerAlert();
-          queueMicrotask(() => {
-            openAmrapPartialEntry();
-          });
-        }
-        return 0;
+    const remaining = secondsUntil(amrapEndsAtRef.current);
+    if (remaining === null) return;
+    setAmrapSecondsRemaining(remaining);
+    if (remaining <= 0) {
+      if (!amrapCompletedRef.current) {
+        amrapCompletedRef.current = true;
+        playTimerAlert();
+        queueMicrotask(() => {
+          openAmrapPartialEntry();
+        });
       }
-      return prev - 1;
-    });
-  }, 1000);
+    }
+  }, 250);
 
   return () => clearInterval(interval);
 }, [workoutMode, activeWorkoutScreen, isPausedWorkout]);
@@ -882,25 +999,38 @@ useEffect(() => {
   }
 
   if (restPaused) {
+    // Freeze remaining time while paused; re-arm deadline on resume.
+    if (restEndsAtRef.current) {
+      const remaining = secondsUntil(restEndsAtRef.current);
+      if (remaining !== null) setRestSeconds(remaining);
+      clearRestDeadline();
+    }
     return;
   }
 
-  const interval = setInterval(() => {
-    setRestSeconds((prev) => {
-      if (prev <= 1) {
-        // Fire alert on the 1 → 0 tick so it isn't delayed by a later effect.
-        if (!restCompletedRef.current) {
-          restCompletedRef.current = true;
-          playTimerAlert();
-          queueMicrotask(() => {
-            moveToNextWorkoutStep();
-          });
-        }
-        return 0;
-      }
-      return prev - 1;
+  if (!restEndsAtRef.current) {
+    setRestSeconds((secs) => {
+      const safe = Math.max(0, Number(secs) || 0);
+      restEndsAtRef.current = Date.now() + safe * 1000;
+      return safe;
     });
-  }, 1000);
+  }
+
+  const interval = setInterval(() => {
+    const remaining = secondsUntil(restEndsAtRef.current);
+    if (remaining === null) return;
+    setRestSeconds(remaining);
+    if (remaining <= 0) {
+      // Fire alert on the 1 → 0 tick so it isn't delayed by a later effect.
+      if (!restCompletedRef.current) {
+        restCompletedRef.current = true;
+        playTimerAlert();
+        queueMicrotask(() => {
+          moveToNextWorkoutStep();
+        });
+      }
+    }
+  }, 250);
 
   return () => clearInterval(interval);
 }, [activeWorkoutScreen, restPaused]);
@@ -1140,12 +1270,18 @@ function startWorkout() {
   setWorkoutStartTime(now);
   setWorkoutSeconds(0);
 
+  clearRestDeadline();
   setRestSeconds(60);
   setRestPaused(false);
 
   setSkippedSets(0);
   setAmrapCircuitsCompleted(0);
-  setAmrapSecondsRemaining(amrap ? durationSecs : 0);
+  if (amrap) {
+    beginAmrapCountdown(durationSecs);
+  } else {
+    amrapEndsAtRef.current = null;
+    setAmrapSecondsRemaining(0);
+  }
   setAmrapPartialEntries(
     amrap
       ? (day?.exercises || []).map((exercise) => ({
@@ -1840,14 +1976,12 @@ if (!set) return;
   }
 
   if (isLastSet) {
-    setRestSeconds(60);
-    setRestPaused(false);
+    beginRestCountdown(60);
     setActiveWorkoutScreen("rest-exercise");
     return;
   }
 
-  setRestSeconds(60);
-  setRestPaused(false);
+  beginRestCountdown(60);
   setActiveWorkoutScreen("rest-set");
 }
 function skipExercise() {
@@ -1864,8 +1998,7 @@ function skipExercise() {
     return;
   }
 
-  setRestSeconds(60);
-  setRestPaused(false);
+  beginRestCountdown(60);
   setActiveWorkoutScreen("rest-exercise");
 }
 
@@ -1875,6 +2008,7 @@ function moveToNextWorkoutStep() {
       Math.min(prev + 1, Math.max(0, (currentDay?.exercises?.length || 1) - 1))
     );
     setActiveSetIndex(0);
+    clearRestDeadline();
     setRestPaused(false);
     setActiveWorkoutScreen("active");
     return;
@@ -1885,21 +2019,81 @@ function moveToNextWorkoutStep() {
       const maxIndex = Math.max(0, (activeExercise?.sets?.length || 1) - 1);
       return Math.min(prev + 1, maxIndex);
     });
+    clearRestDeadline();
     setRestPaused(false);
     setActiveWorkoutScreen("active");
     return;
   }
 
   if (isLastSetOfExercise) {
-    setRestSeconds(60);
-    setRestPaused(false);
+    beginRestCountdown(60);
     setActiveWorkoutScreen("rest-exercise");
   } else {
-    setRestSeconds(60);
-    setRestPaused(false);
+    beginRestCountdown(60);
     setActiveWorkoutScreen("rest-set");
   }
 }
+
+syncTimersRef.current = () => {
+  const s = sessionRef.current;
+  if (!s.workoutMode || s.isPausedWorkout) return;
+
+  if (
+    s.workoutStartTime &&
+    s.activeWorkoutScreen !== "summary" &&
+    s.activeWorkoutScreen !== "stretch" &&
+    s.activeWorkoutScreen !== "amrap-partial"
+  ) {
+    const resting =
+      s.activeWorkoutScreen === "rest-set" ||
+      s.activeWorkoutScreen === "rest-exercise";
+    if (!(resting && s.restPaused)) {
+      setWorkoutSeconds(
+        Math.max(0, Math.floor((Date.now() - s.workoutStartTime) / 1000))
+      );
+    }
+  }
+
+  if (s.activeWorkoutScreen === "stretch" && s.stretchStartTime) {
+    setStretchSeconds(
+      Math.max(0, Math.floor((Date.now() - s.stretchStartTime) / 1000))
+    );
+  }
+
+  if (
+    (s.activeWorkoutScreen === "rest-set" ||
+      s.activeWorkoutScreen === "rest-exercise") &&
+    !s.restPaused
+  ) {
+    if (!restEndsAtRef.current && s.restSeconds > 0) {
+      restEndsAtRef.current = Date.now() + s.restSeconds * 1000;
+    }
+    const remaining = secondsUntil(restEndsAtRef.current);
+    if (remaining !== null) {
+      setRestSeconds(remaining);
+      if (remaining <= 0 && !restCompletedRef.current) {
+        restCompletedRef.current = true;
+        playTimerAlert();
+        queueMicrotask(() => moveToNextWorkoutStep());
+      }
+    }
+  }
+
+  if (s.activeWorkoutScreen === "amrap-active") {
+    if (!amrapEndsAtRef.current && s.amrapSecondsRemaining > 0) {
+      amrapEndsAtRef.current = Date.now() + s.amrapSecondsRemaining * 1000;
+    }
+    const remaining = secondsUntil(amrapEndsAtRef.current);
+    if (remaining !== null) {
+      setAmrapSecondsRemaining(remaining);
+      if (remaining <= 0 && !amrapCompletedRef.current) {
+        amrapCompletedRef.current = true;
+        playTimerAlert();
+        queueMicrotask(() => openAmrapPartialEntry());
+      }
+    }
+  }
+};
 
 if (activeScreen === "landing") {
   return (
