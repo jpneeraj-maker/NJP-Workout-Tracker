@@ -2376,8 +2376,8 @@ setDraftProgram((prev) => {
         {isCloudWriteFrozen() ? (
           <div className="mb-3 rounded-2xl border border-amber-400/40 bg-amber-500/10 px-3 py-2.5 text-[12px] leading-snug text-amber-100">
             Cloud writes are frozen while you rebuild. History and local data
-            stay put. Autosave will not overwrite Supabase. Export a good
-            backup after rebuilding, then use Cloud Upload once.
+            stay put. Use Save, then Export Backup, then Cloud Upload when
+            you are ready.
           </div>
         ) : null}
 
@@ -2391,6 +2391,25 @@ setDraftProgram((prev) => {
         </button>
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={handleSaveProgram}
+            disabled={saveStatus === "saving" || !isDirty}
+            className={`rounded-2xl p-3 text-sm font-medium transition-all duration-200 active:scale-[0.98] ${
+              isDirty
+                ? "border border-emerald-400/45 bg-emerald-600/85 text-white hover:bg-emerald-500"
+                : "border border-white/15 bg-black/50 text-white/55"
+            } ${saveStatus === "saving" ? "opacity-60 cursor-not-allowed" : ""}`}
+          >
+            {saveStatus === "saving"
+              ? "Saving..."
+              : saveStatus === "Saved"
+                ? "Saved ✓"
+                : isDirty
+                  ? "Save"
+                  : "Save (no changes)"}
+          </button>
+
           <button
             onClick={handleExportBackup}
             className="rounded-2xl border border-stone-400/35 bg-stone-500/10 p-3 text-sm font-medium text-stone-100 transition-all duration-200 active:scale-[0.98]"
@@ -2416,33 +2435,11 @@ setDraftProgram((prev) => {
           </button>
           <button
             onClick={handleUploadToCloud}
-            className="rounded-2xl bg-green-600/80 p-3 text-sm font-medium text-white transition-all duration-200 hover:bg-green-500 active:scale-[0.98]"
+            className="rounded-2xl bg-green-600/80 p-3 text-sm font-medium text-white transition-all duration-200 hover:bg-green-500 active:scale-[0.98] sm:col-span-2"
           >
             Cloud Upload
           </button>
         </div>
-        
-
-<button
-  type="button"
-  onClick={handleSaveProgram}
-  disabled={saveStatus === "saving" || !isDirty}
-  className={`mt-4 w-full rounded-2xl p-3 text-sm font-medium transition-all duration-200 active:scale-[0.98] ${
-    isDirty
-      ? "border border-emerald-400/45 bg-emerald-600/85 text-white hover:bg-emerald-500"
-      : "border border-white/10 bg-black/60 text-white/55"
-  } ${saveStatus === "saving" ? "opacity-60 cursor-not-allowed" : ""}`}
->
-{
-  saveStatus === "saving"
-    ? "Saving..."
-    : saveStatus === "Saved"
-    ? "Saved ✓"
-    : isDirty
-    ? "Save changes"
-    : "All changes saved"
-}
-</button>
 
         <input
           id="backup-import-input"
