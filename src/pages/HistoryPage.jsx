@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import {
   createAmrapHistoryEntry,
+  createEmomHistoryEntry,
   createEmptySet,
   createExercise,
   createRestEntry,
@@ -24,9 +25,11 @@ import {
   getLocalSaveKey,
   groupHistoryByDate,
   isAmrapDay,
+  isEmomDay,
   isRestEntry,
   isSessionEntry,
   isStretchEntry,
+  isTimedCircuitDay,
   loadStretchRoutineNames,
   parseDurationToSeconds,
   rememberStretchRoutineName,
@@ -104,7 +107,9 @@ export default function HistoryPage(props) {
   );
 
   const isAmrapWorkout = (workout) =>
-    workout?.type === "amrap" || Array.isArray(workout?.circuit);
+    workout?.type === "amrap" ||
+    workout?.type === "emom" ||
+    Array.isArray(workout?.circuit);
 
   const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
   const firstDay = new Date(currentYear, currentMonth, 1).getDay();
@@ -633,15 +638,22 @@ export default function HistoryPage(props) {
                     <div className="text-right text-white/60 text-xs flex items-center justify-end gap-2">
                       {isAmrapWorkout(activeWorkout) ? (
                         <>
-                          Circuits:
+                          {activeWorkout?.type === "emom"
+                            ? "Minutes:"
+                            : "Circuits:"}
                           <input
                             type="number"
                             min="0"
-                            value={activeWorkout.circuitsCompleted ?? 0}
+                            value={
+                              activeWorkout.circuitsCompleted ??
+                              activeWorkout.roundsCompleted ??
+                              0
+                            }
                             onChange={(e) => {
                               const updated = structuredClone(editableWorkout);
-                              updated.circuitsCompleted =
-                                Number(e.target.value) || 0;
+                              const value = Number(e.target.value) || 0;
+                              updated.circuitsCompleted = value;
+                              updated.roundsCompleted = value;
                               setEditableWorkout(updated);
                             }}
                             className="bg-white/10 text-white px-2 py-1 rounded w-16 border border-[#c7a86a33] text-right"
@@ -1368,18 +1380,27 @@ export default function HistoryPage(props) {
                             }),
                             week: selectedRoutineKey,
                           }
-                        : {
-                            ...createWorkoutEntry({
-                              date: selectedDate,
-                              routineName: selectedRoutine.name,
-                              workoutType: day.name,
-                            }),
-                            week: selectedRoutineKey,
-                            exercises: (day.exercises || []).map((ex) => ({
-                              name: ex.name,
-                              sets: (ex.sets || []).map(() => createEmptySet()),
-                            })),
-                          };
+                        : isEmomDay(day)
+                          ? {
+                              ...createEmomHistoryEntry({
+                                date: selectedDate,
+                                routineName: selectedRoutine.name,
+                                day,
+                              }),
+                              week: selectedRoutineKey,
+                            }
+                          : {
+                              ...createWorkoutEntry({
+                                date: selectedDate,
+                                routineName: selectedRoutine.name,
+                                workoutType: day.name,
+                              }),
+                              week: selectedRoutineKey,
+                              exercises: (day.exercises || []).map((ex) => ({
+                                name: ex.name,
+                                sets: (ex.sets || []).map(() => createEmptySet()),
+                              })),
+                            };
 
                       setEditableWorkout(generatedWorkout);
                       setIsEditing(true);
@@ -1388,7 +1409,7 @@ export default function HistoryPage(props) {
                       setSelectedRoutineKey(null);
                       setSelectedDay(null);
                       setExpandedExerciseIndex(
-                        isAmrapDay(day) ? null : 0
+                        isTimedCircuitDay(day) ? null : 0
                       );
                     }}
                     className="w-full text-left bg-white/5 hover:bg-[#c7a86a18] border border-white/10 hover:border-[#c7a86a55] p-3 rounded-xl text-white transition-all duration-200 active:scale-[0.98]"
@@ -1398,6 +1419,11 @@ export default function HistoryPage(props) {
                       {isAmrapDay(day) && (
                         <span className="text-[10px] uppercase tracking-[0.14em] text-[#d7c7a4]/80">
                           AMRAP
+                        </span>
+                      )}
+                      {isEmomDay(day) && (
+                        <span className="text-[10px] uppercase tracking-[0.14em] text-[#d7c7a4]/80">
+                          EMOM
                         </span>
                       )}
                     </div>

@@ -2,7 +2,13 @@ import { useState, useEffect, useRef } from "react";
 import { ArrowLeft, ChevronDown } from "lucide-react";
 import { resolveExerciseImage } from "../exerciseCatalog";
 import { playFootballWhistle } from "../sounds";
-import { getAmrapDurationMinutes, isAmrapDay } from "../schema";
+import {
+  getAmrapDurationMinutes,
+  getDayFinisher,
+  getEmomDurationMinutes,
+  isAmrapDay,
+  isEmomDay,
+} from "../schema";
 
 const LAST_DAYS_KEY = "routine-last-days";
 
@@ -314,12 +320,25 @@ export default function WorkoutPreviewPage(props) {
             <span className="text-white/25"> · </span>
             {currentDay.exercises?.length || 0} in circuit
           </>
+        ) : isEmomDay(currentDay) ? (
+          <>
+            EMOM {getEmomDurationMinutes(currentDay)} min
+            <span className="text-white/25"> · </span>
+            {currentDay.exercises?.length || 0} rotating
+          </>
         ) : (
           <>
             {currentDay.exercises?.length || 0}{" "}
             {(currentDay.exercises?.length || 0) === 1
               ? "exercise"
               : "exercises"}
+            {getDayFinisher(currentDay) ? (
+              <>
+                <span className="text-white/25"> · </span>
+                {String(getDayFinisher(currentDay).mode).toUpperCase()} finisher{" "}
+                {getDayFinisher(currentDay).durationMinutes} min
+              </>
+            ) : null}
           </>
         )}
       </div>
@@ -487,7 +506,11 @@ export default function WorkoutPreviewPage(props) {
     onClick={startWorkout}
     className="w-full rounded-xl p-3.5 text-sm font-semibold bg-gradient-to-r from-[#c7a86a]/80 to-[#d7c7a4]/75 text-black shadow-[0_0_24px_rgba(199,168,106,0.4)] transition-all duration-150 active:scale-[0.97]"
   >
-    {isAmrapDay(currentDay) ? "Start AMRAP" : "Start Workout"}
+    {isAmrapDay(currentDay)
+      ? "Start AMRAP"
+      : isEmomDay(currentDay)
+        ? "Start EMOM"
+        : "Start Workout"}
   </button>
   </div>
 </div>

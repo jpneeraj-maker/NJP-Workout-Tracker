@@ -27,7 +27,10 @@ import {
 import {
   formatHistorySessionTitle,
   getAmrapDurationMinutes,
+  getDayFinisher,
+  getEmomDurationMinutes,
   isAmrapDay,
+  isEmomDay,
 } from "../schema";
 import { playTimerAlert } from "../sounds";
 
@@ -84,6 +87,7 @@ export default function WorkoutPage(props) {
   isLastSetOfExercise,
   skipExercise,
   setRestSeconds,
+  adjustRestCountdown,
   setRestPaused,
   setSkippedSets,
   formatTime,
@@ -141,9 +145,44 @@ export default function WorkoutPage(props) {
 } = props;
 
   const amrapDay = isAmrapDay(currentDay);
+  const emomDay = isEmomDay(currentDay);
+  const dayFinisher = getDayFinisher(currentDay);
+  const onFinisherAmrap = activeWorkoutScreen === "finisher-amrap";
+  const onFinisherEmom = activeWorkoutScreen === "finisher-emom";
+  const onFinisher = onFinisherAmrap || onFinisherEmom;
+  const timedCircuitExercises = onFinisher
+    ? dayFinisher?.exercises || []
+    : currentDay?.exercises || [];
+  const timedCircuitMinutes = onFinisher
+    ? Number(dayFinisher?.durationMinutes) || 10
+    : isEmomDay(currentDay)
+      ? getEmomDurationMinutes(currentDay)
+      : getAmrapDurationMinutes(currentDay);
+  const showAmrapActive =
+    (activeWorkoutScreen === "amrap-active" && amrapDay) || onFinisherAmrap;
+  const showEmomActive =
+    (activeWorkoutScreen === "emom-active" && emomDay) || onFinisherEmom;
   const isAmrapSummary =
     completedWorkout?.type === "amrap" ||
-    Array.isArray(completedWorkout?.circuit);
+    completedWorkout?.type === "emom" ||
+    Array.isArray(completedWorkout?.circuit) ||
+    Boolean(completedWorkout?.finisher);
+  const emomTotalSecs = timedCircuitMinutes * 60;
+  const emomElapsedSecs = Math.max(
+    0,
+    emomTotalSecs - (Number(amrapSecondsRemaining) || 0)
+  );
+  const emomSecLeftInMinute =
+    Number(amrapSecondsRemaining) > 0
+      ? ((Number(amrapSecondsRemaining) - 1) % 60) + 1
+      : 0;
+  const emomCurrentExerciseIndex = (() => {
+    const count = timedCircuitExercises.length || 0;
+    if (count <= 0) return 0;
+    return Math.floor(emomElapsedSecs / 60) % count;
+  })();
+  const emomCurrentExercise =
+    timedCircuitExercises[emomCurrentExerciseIndex] || null;
 
   const activeRoutineName =
     data?.routines?.[activeWeekKey]?.name ||
@@ -475,10 +514,7 @@ const repDialValues = useMemo(
       </div>
         </>
       )}
-      {activeTab === "workout" &&
-        workoutMode &&
-        activeWorkoutScreen === "amrap-active" &&
-        amrapDay && (
+      {activeTab === "workout" && workoutMode && showAmrapActive && (
           <div className="flex min-h-0 flex-1 flex-col gap-3">
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/10 p-4 backdrop-blur-md">
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -491,7 +527,9 @@ const repDialValues = useMemo(
                   </button>
                   <div className="absolute left-1/2 max-w-[75%] -translate-x-1/2 truncate text-center text-lg font-semibold text-white">
                     {currentDay?.name}{" "}
-                    <span className="font-normal text-white/55">| AMRAP</span>
+                    <span className="font-normal text-white/55">
+                      | {onFinisherAmrap ? "Finisher AMRAP" : "AMRAP"}
+                    </span>
                   </div>
                 </div>
 
@@ -519,7 +557,7 @@ const repDialValues = useMemo(
                   </div>
                   <div className="rounded-2xl border border-white/10 bg-black/25 p-3 text-center">
                     <div className="text-3xl font-semibold text-white">
-                      {getAmrapDurationMinutes(currentDay)}
+                      {timedCircuitMinutes}
                     </div>
                     <div className="mt-1 text-[10px] uppercase tracking-[0.2em] text-white/45">
                       Minutes
@@ -531,7 +569,7 @@ const repDialValues = useMemo(
                   Circuit
                 </div>
                 <div className="space-y-2 pb-1">
-                  {(currentDay?.exercises || []).map((exercise, index) => {
+                  {timedCircuitExercises.map((exercise, index) => {
                     const image = resolveExerciseImage(
                       exercise,
                       data,
@@ -590,6 +628,151 @@ const repDialValues = useMemo(
                 >
                   Undo last circuit
                 </button>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setShowEndWorkoutConfirm(true)}
+              className="shrink-0 rounded-2xl border border-red-500/30 bg-red-600/20 py-3 text-sm font-medium text-red-300"
+            >
+              End Workout
+            </button>
+          </div>
+        )}
+
+      {activeTab === "workout" && workoutMode && showEmomActive && (
+          <div className="flex min-h-0 flex-1 flex-col gap-3">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/10 p-4 backdrop-blur-md">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                <div className="mb-4 relative flex items-center text-sm text-white/70">
+                  <button
+                    onClick={() => setShowEndWorkoutConfirm(true)}
+                    className="text-xl leading-none text-white/70"
+                  >
+                    ←
+                  </button>
+                  <div className="absolute left-1/2 max-w-[75%] -translate-x-1/2 truncate text-center text-lg font-semibold text-white">
+                    {currentDay?.name}{" "}
+                    <span className="font-normal text-white/55">
+                      | {onFinisherEmom ? "Finisher EMOM" : "EMOM"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="mb-4 flex justify-center gap-4">
+                  <div className="flex h-32 w-32 items-center justify-center rounded-full border-4 border-[#c7a86a66] bg-black/30">
+                    <div className="text-center">
+                      <div className="font-mono text-4xl text-white">
+                        {String(emomSecLeftInMinute).padStart(2, "0")}
+                      </div>
+                      <div className="mt-1 text-[10px] uppercase tracking-[0.2em] text-white/45">
+                        This minute
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex h-32 w-32 items-center justify-center rounded-full border-4 border-white/15 bg-black/30">
+                    <div className="text-center">
+                      <div className="font-mono text-3xl text-white">
+                        {formatTime(amrapSecondsRemaining)}
+                      </div>
+                      <div className="mt-1 text-[10px] uppercase tracking-[0.2em] text-white/45">
+                        Remaining
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mb-4 grid grid-cols-2 gap-3">
+                  <div className="rounded-2xl border border-white/10 bg-black/25 p-3 text-center">
+                    <div className="text-3xl font-semibold text-white">
+                      {amrapCircuitsCompleted}
+                    </div>
+                    <div className="mt-1 text-[10px] uppercase tracking-[0.2em] text-white/45">
+                      Minutes done
+                    </div>
+                  </div>
+                  <div className="rounded-2xl border border-white/10 bg-black/25 p-3 text-center">
+                    <div className="text-3xl font-semibold text-white">
+                      {timedCircuitMinutes}
+                    </div>
+                    <div className="mt-1 text-[10px] uppercase tracking-[0.2em] text-white/45">
+                      Total min
+                    </div>
+                  </div>
+                </div>
+
+                {emomCurrentExercise && (
+                  <div className="mb-4 rounded-2xl border border-[#c7a86a55] bg-[#c7a86a18] px-3 py-3">
+                    <div className="mb-1 text-[10px] uppercase tracking-[0.2em] text-[#d7c7a4]/70">
+                      This minute
+                    </div>
+                    <div className="font-semibold text-white">
+                      {emomCurrentExercise.name}
+                    </div>
+                    <div className="text-sm text-white/60">
+                      {formatCircuitPrescription(emomCurrentExercise)}
+                    </div>
+                  </div>
+                )}
+
+                <div className="mb-2 text-[11px] uppercase tracking-[0.2em] text-white/45">
+                  Rotation
+                </div>
+                <div className="space-y-2 pb-1">
+                  {timedCircuitExercises.map((exercise, index) => {
+                    const image = resolveExerciseImage(
+                      exercise,
+                      data,
+                      imageOptions
+                    );
+                    const isCurrent = index === emomCurrentExerciseIndex;
+                    return (
+                      <div
+                        key={`${exercise.name}-${index}`}
+                        className={`rounded-2xl border px-3 py-2.5 ${
+                          isCurrent
+                            ? "border-[#c7a86a66] bg-[#c7a86a18]"
+                            : "border-white/10 bg-black/30"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <div
+                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] ${
+                              isCurrent
+                                ? "border-[#c7a86a80] text-[#f5e7c8]"
+                                : "border-[#c7a86a40] text-[#d7c7a4]/70"
+                            }`}
+                          >
+                            {index + 1}
+                          </div>
+                          <div className="h-12 w-20 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-black/70">
+                            {image ? (
+                              <img
+                                src={image}
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
+                                className="h-full w-full object-contain"
+                              />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center text-[9px] uppercase tracking-wide text-white/25">
+                                N/A
+                              </div>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="break-words font-medium text-white">
+                              {exercise.name}
+                            </div>
+                            <div className="text-sm text-white/55">
+                              {formatCircuitPrescription(exercise)}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
@@ -1170,7 +1353,9 @@ const repDialValues = useMemo(
                 <div className="grid grid-cols-4 gap-2">
                   <button
                     onClick={() =>
-                      setRestSeconds((prev) => Math.max(0, prev - 30))
+                      typeof adjustRestCountdown === "function"
+                        ? adjustRestCountdown(-30)
+                        : setRestSeconds((prev) => Math.max(0, prev - 30))
                     }
                     className="rounded-xl border border-white/10 bg-black/20 py-2 text-sm text-white/80"
                   >
@@ -1178,20 +1363,30 @@ const repDialValues = useMemo(
                   </button>
                   <button
                     onClick={() =>
-                      setRestSeconds((prev) => Math.max(0, prev - 15))
+                      typeof adjustRestCountdown === "function"
+                        ? adjustRestCountdown(-15)
+                        : setRestSeconds((prev) => Math.max(0, prev - 15))
                     }
                     className="rounded-xl border border-white/10 bg-black/20 py-2 text-sm text-white/80"
                   >
                     -15s
                   </button>
                   <button
-                    onClick={() => setRestSeconds((prev) => prev + 15)}
+                    onClick={() =>
+                      typeof adjustRestCountdown === "function"
+                        ? adjustRestCountdown(15)
+                        : setRestSeconds((prev) => prev + 15)
+                    }
                     className="rounded-xl border border-white/10 bg-black/20 py-2 text-sm text-white/80"
                   >
                     +15s
                   </button>
                   <button
-                    onClick={() => setRestSeconds((prev) => prev + 30)}
+                    onClick={() =>
+                      typeof adjustRestCountdown === "function"
+                        ? adjustRestCountdown(30)
+                        : setRestSeconds((prev) => prev + 30)
+                    }
                     className="rounded-xl border border-white/10 bg-black/20 py-2 text-sm text-white/80"
                   >
                     +30s
@@ -1320,7 +1515,9 @@ const repDialValues = useMemo(
                 <div className="grid grid-cols-4 gap-2">
                   <button
                     onClick={() =>
-                      setRestSeconds((prev) => Math.max(0, prev - 30))
+                      typeof adjustRestCountdown === "function"
+                        ? adjustRestCountdown(-30)
+                        : setRestSeconds((prev) => Math.max(0, prev - 30))
                     }
                     className="rounded-xl border border-white/10 bg-black/20 py-2 text-sm text-white/80"
                   >
@@ -1328,20 +1525,30 @@ const repDialValues = useMemo(
                   </button>
                   <button
                     onClick={() =>
-                      setRestSeconds((prev) => Math.max(0, prev - 15))
+                      typeof adjustRestCountdown === "function"
+                        ? adjustRestCountdown(-15)
+                        : setRestSeconds((prev) => Math.max(0, prev - 15))
                     }
                     className="rounded-xl border border-white/10 bg-black/20 py-2 text-sm text-white/80"
                   >
                     -15s
                   </button>
                   <button
-                    onClick={() => setRestSeconds((prev) => prev + 15)}
+                    onClick={() =>
+                      typeof adjustRestCountdown === "function"
+                        ? adjustRestCountdown(15)
+                        : setRestSeconds((prev) => prev + 15)
+                    }
                     className="rounded-xl border border-white/10 bg-black/20 py-2 text-sm text-white/80"
                   >
                     +15s
                   </button>
                   <button
-                    onClick={() => setRestSeconds((prev) => prev + 30)}
+                    onClick={() =>
+                      typeof adjustRestCountdown === "function"
+                        ? adjustRestCountdown(30)
+                        : setRestSeconds((prev) => prev + 30)
+                    }
                     className="rounded-xl border border-white/10 bg-black/20 py-2 text-sm text-white/80"
                   >
                     +30s
@@ -1382,8 +1589,8 @@ const repDialValues = useMemo(
               </div>
               <div className="text-sm text-white/55 mb-6">
                 {stretchOnlyMode
-                  ? "Start the timer and name this routine."
-                  : "Workout is saved. Time this stretch separately, or skip."}
+                  ? "Start the timer and name this routine. Cue every 30s."
+                  : "Workout is saved. Cue every 30s, or skip."}
               </div>
 
               <div className="mb-6 text-center">
@@ -1482,7 +1689,11 @@ const repDialValues = useMemo(
                   </div>
       
                   <div className="mt-1 text-xs uppercase tracking-[0.2em] text-white/50">
-                    {isAmrapSummary ? "Circuits" : "Exercises"}
+                    {completedWorkout?.type === "emom"
+                      ? "Minutes"
+                      : isAmrapSummary
+                        ? "Circuits"
+                        : "Exercises"}
                   </div>
                 </div>
       <div className="rounded-2xl border border-white/10 bg-black/20 p-4">

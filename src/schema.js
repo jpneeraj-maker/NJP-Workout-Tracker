@@ -12,27 +12,44 @@ export function createEmptySet() {
   };
 }
 
+function normalizeDayMode(mode) {
+  const value = String(mode || "straight").toLowerCase();
+  if (value === "amrap" || value === "emom") return value;
+  return "straight";
+}
+
 export function createWorkoutDay({
   name = "Day 1",
   mode = "straight",
   amrapDurationMinutes = 20,
   exercises = [],
+  finisher = null,
 } = {}) {
+  const normalizedMode = normalizeDayMode(mode);
   return {
     id: crypto.randomUUID(),
     name,
-    mode: mode === "amrap" ? "amrap" : "straight",
+    mode: normalizedMode,
     amrapDurationMinutes:
       Number.isFinite(Number(amrapDurationMinutes)) &&
       Number(amrapDurationMinutes) > 0
         ? Number(amrapDurationMinutes)
         : 20,
     exercises,
+    finisher: sanitizeFinisher(finisher),
   };
 }
 
 export function isAmrapDay(day) {
   return String(day?.mode || "").toLowerCase() === "amrap";
+}
+
+export function isEmomDay(day) {
+  return String(day?.mode || "").toLowerCase() === "emom";
+}
+
+export function isTimedCircuitDay(day) {
+  return isAmrapDay(day) || isEmomDay(day);
 }
 
 /** Local calendar YYYY-MM-DD (avoid UTC shift from toISOString). */
@@ -44,6 +61,78 @@ export function getLocalSaveKey(date = new Date()) {
 export function getAmrapDurationMinutes(day) {
   const mins = Number(day?.amrapDurationMinutes);
   return Number.isFinite(mins) && mins > 0 ? mins : 20;
+}
+
+export function getEmomDurationMinutes(day) {
+  const mins = Number(day?.emomDurationMinutes ?? day?.amrapDurationMinutes);
+  return Number.isFinite(mins) && mins > 0 ? mins : 10;
+}
+
+export function getTimedCircuitDurationMinutes(day) {
+  if (isEmomDay(day)) return getEmomDurationMinutes(day);
+  return getAmrapDurationMinutes(day);
+}
+
+export function sanitizeFinisher(finisher) {
+  if (!finisher || typeof finisher !== "object") return null;
+  const mode = String(finisher.mode || "").toLowerCase();
+  if (mode !== "amrap" && mode !== "emom") return null;
+  const durationMinutes = Number(
+    finisher.durationMinutes ?? finisher.amrapDurationMinutes
+  );
+  return {
+    mode,
+    durationMinutes:
+      Number.isFinite(durationMinutes) && durationMinutes > 0
+        ? durationMinutes
+        : mode === "emom"
+          ? 10
+          : 10,
+    exercises: Array.isArray(finisher.exercises) ? finisher.exercises : [],
+  };
+}
+
+export function getDayFinisher(day) {
+  return sanitizeFinisher(day?.finisher);
+}
+
+/** Manual / history log entry for an EMOM day. */
+export function createEmomHistoryEntry({
+  date,
+  routineName = "",
+  day,
+} = {}) {
+  const circuit = (day?.exercises || []).map((exercise) => ({
+    name: exercise.name,
+    plannedWeight:
+      exercise.sets?.[0]?.plannedWeight ?? exercise.sets?.[0]?.weight ?? "",
+    targetReps:
+      exercise.sets?.[0]?.targetReps ?? exercise.sets?.[0]?.reps ?? "",
+  }));
+
+  return {
+    id: crypto.randomUUID(),
+
+    saveKey: date,
+    date,
+
+    type: "emom",
+
+    routineName,
+    workoutType: day?.name || "",
+    day: day?.name || "",
+
+    duration: "",
+    durationSeconds: 0,
+    durationMinutes: getEmomDurationMinutes(day),
+
+    roundsCompleted: 0,
+
+    circuit,
+    exercises: [],
+
+    createdAt: Date.now(),
+  };
 }
 
 export function createExercise(name = "New Exercise") {

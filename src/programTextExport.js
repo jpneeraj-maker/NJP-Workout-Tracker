@@ -1,4 +1,10 @@
-import { getAmrapDurationMinutes, isAmrapDay } from "./schema";
+import {
+  getAmrapDurationMinutes,
+  getDayFinisher,
+  getEmomDurationMinutes,
+  isAmrapDay,
+  isEmomDay,
+} from "./schema";
 
 function todayStamp() {
   return new Date().toISOString().slice(0, 10);
@@ -60,18 +66,32 @@ function formatDayBlock(day, dayIndex) {
     lines.push(
       `  Mode: AMRAP · ${getAmrapDurationMinutes(day)} min`
     );
+  } else if (isEmomDay(day)) {
+    lines.push(
+      `  Mode: EMOM · ${getEmomDurationMinutes(day)} min`
+    );
   }
 
   const exercises = Array.isArray(day?.exercises) ? day.exercises : [];
   if (exercises.length === 0) {
     lines.push("  (no exercises)");
-  } else if (isAmrapDay(day)) {
-    lines.push("  Circuit:");
+  } else if (isAmrapDay(day) || isEmomDay(day)) {
+    lines.push(isEmomDay(day) ? "  Rotation:" : "  Circuit:");
     exercises.forEach((exercise, i) => {
       lines.push(formatExerciseBlock(exercise, i));
     });
   } else {
     exercises.forEach((exercise, i) => {
+      lines.push(formatExerciseBlock(exercise, i));
+    });
+  }
+
+  const finisher = getDayFinisher(day);
+  if (finisher) {
+    lines.push(
+      `  Finisher: ${String(finisher.mode).toUpperCase()} · ${finisher.durationMinutes} min`
+    );
+    (finisher.exercises || []).forEach((exercise, i) => {
       lines.push(formatExerciseBlock(exercise, i));
     });
   }

@@ -37,8 +37,13 @@ import {
   formatDurationSeconds,
   formatHistorySessionTitle,
   getAmrapDurationMinutes,
+  getDayFinisher,
+  getEmomDurationMinutes,
   getLocalSaveKey,
+  getTimedCircuitDurationMinutes,
   isAmrapDay,
+  isEmomDay,
+  isTimedCircuitDay,
   loadStretchRoutineNames,
   rememberStretchRoutineName,
   upsertDayStretch,
@@ -47,7 +52,9 @@ import {
 import appBackground from "./app-background.png";
 import {
   playFootballWhistle,
+  playStretchCue,
   playTimerAlert,
+  unlockWorkoutAudio,
 } from "./sounds";
 
 function SortableExerciseCard({ id, children }) {
@@ -337,6 +344,27 @@ function clearRestDeadline() {
   restEndsAtRef.current = null;
 }
 
+/** Adjust live rest countdown and keep the wall-clock deadline in sync. */
+function adjustRestCountdown(deltaSeconds) {
+  const delta = Number(deltaSeconds) || 0;
+  setRestSeconds((prev) => {
+    const fromDeadline = restEndsAtRef.current
+      ? secondsUntil(restEndsAtRef.current)
+      : null;
+    const current =
+      fromDeadline === null || fromDeadline === undefined
+        ? Math.max(0, Number(prev) || 0)
+        : fromDeadline;
+    const next = Math.max(0, current + delta);
+    if (!restPaused) {
+      restEndsAtRef.current = Date.now() + next * 1000;
+    } else {
+      restEndsAtRef.current = null;
+    }
+    return next;
+  });
+}
+
 function beginAmrapCountdown(seconds) {
   const secs = Math.max(0, Number(seconds) || 0);
   setAmrapSecondsRemaining(secs);
@@ -457,7 +485,13 @@ useEffect(() => {
     }
 
     let amrapSecs = s.amrapSecondsRemaining;
-    if (amrapEndsAtRef.current && s.activeWorkoutScreen === "amrap-active") {
+    if (
+      amrapEndsAtRef.current &&
+      (s.activeWorkoutScreen === "amrap-active" ||
+        s.activeWorkoutScreen === "emom-active" ||
+        s.activeWorkoutScreen === "finisher-amrap" ||
+        s.activeWorkoutScreen === "finisher-emom")
+    ) {
       amrapSecs = secondsUntil(amrapEndsAtRef.current) ?? amrapSecs;
     }
 
@@ -925,33 +959,67 @@ useEffect(() => {
   return () => clearInterval(interval);
 }, [workoutMode, restPaused, activeWorkoutScreen, workoutStartTime]);
 
+const lastStretchBeepBucketRef = useRef(-1);
+
 useEffect(() => {
   if (!workoutMode || activeWorkoutScreen !== "stretch") {
+    lastStretchBeepBucketRef.current = -1;
     return;
   }
 
+  // Unlock audio on stretch entry (needs a prior user gesture on mobile).
+  unlockWorkoutAudio();
+
   const interval = setInterval(() => {
     if (!stretchStartTime) return;
-    setStretchSeconds(
-      Math.max(0, Math.floor((Date.now() - stretchStartTime) / 1000))
+    const secs = Math.max(
+      0,
+      Math.floor((Date.now() - stretchStartTime) / 1000)
     );
+    setStretchSeconds(secs);
+    // Cue every 30s so stretch holds stay even (skip t=0).
+    const bucket = Math.floor(secs / 30);
+    if (bucket > 0 && bucket !== lastStretchBeepBucketRef.current) {
+      lastStretchBeepBucketRef.current = bucket;
+      playStretchCue();
+    }
   }, 1000);
 
   return () => clearInterval(interval);
 }, [workoutMode, activeWorkoutScreen, stretchStartTime]);
 
 const amrapCompletedRef = useRef(false);
+const lastEmomMinuteRef = useRef(-1);
 
 useEffect(() => {
-  if (activeWorkoutScreen === "amrap-active") {
+  if (
+    activeWorkoutScreen === "amrap-active" ||
+    activeWorkoutScreen === "emom-active" ||
+    activeWorkoutScreen === "finisher-amrap" ||
+    activeWorkoutScreen === "finisher-emom"
+  ) {
     amrapCompletedRef.current = false;
+  }
+  if (
+    activeWorkoutScreen === "emom-active" ||
+    activeWorkoutScreen === "finisher-emom"
+  ) {
+    lastEmomMinuteRef.current = -1;
   }
 }, [activeWorkoutScreen]);
 
 useEffect(() => {
+  const isEmomScreen =
+    activeWorkoutScreen === "emom-active" ||
+    activeWorkoutScreen === "finisher-emom";
+  const isAmrapScreen =
+    activeWorkoutScreen === "amrap-active" ||
+    activeWorkoutScreen === "finisher-amrap";
+  const isFinisherScreen = activeWorkoutScreen?.startsWith("finisher");
+
   if (
     !workoutMode ||
-    activeWorkoutScreen !== "amrap-active" ||
+    (!isEmomScreen && !isAmrapScreen) ||
     isPausedWorkout
   ) {
     return;
@@ -961,23 +1029,59 @@ useEffect(() => {
     amrapEndsAtRef.current = Date.now() + amrapSecondsRemaining * 1000;
   }
 
+  const finisher = isFinisherScreen ? getDayFinisher(currentDay) : null;
+  const emomMinutes = isFinisherScreen
+    ? Number(finisher?.durationMinutes) || 10
+    : getEmomDurationMinutes(currentDay);
+  const emomExercises = isFinisherScreen
+    ? finisher?.exercises || []
+    : currentDay?.exercises || [];
+
   const interval = setInterval(() => {
     const remaining = secondsUntil(amrapEndsAtRef.current);
     if (remaining === null) return;
     setAmrapSecondsRemaining(remaining);
+
+    if (isEmomScreen) {
+      const totalSecs = emomMinutes * 60;
+      const elapsed = Math.max(0, totalSecs - remaining);
+      const minuteIndex = Math.min(
+        Math.floor(elapsed / 60),
+        Math.max(0, emomMinutes - 1)
+      );
+      if (minuteIndex !== lastEmomMinuteRef.current) {
+        if (lastEmomMinuteRef.current >= 0) {
+          playTimerAlert();
+        }
+        lastEmomMinuteRef.current = minuteIndex;
+        setActiveExerciseIndex(() => {
+          const count = emomExercises.length || 0;
+          if (count <= 0) return 0;
+          return minuteIndex % count;
+        });
+        setAmrapCircuitsCompleted(Math.floor(elapsed / 60));
+      }
+    }
+
     if (remaining <= 0) {
       if (!amrapCompletedRef.current) {
         amrapCompletedRef.current = true;
         playTimerAlert();
         queueMicrotask(() => {
-          openAmrapPartialEntry();
+          if (isFinisherScreen) {
+            void endAndSaveWorkout();
+          } else if (isEmomScreen) {
+            void endAndSaveEmomWorkout();
+          } else {
+            openAmrapPartialEntry();
+          }
         });
       }
     }
   }, 250);
 
   return () => clearInterval(interval);
-}, [workoutMode, activeWorkoutScreen, isPausedWorkout]);
+}, [workoutMode, activeWorkoutScreen, isPausedWorkout, currentDay]);
 
 const restCompletedRef = useRef(false);
 
@@ -1257,11 +1361,15 @@ function startWorkout() {
 
   const day = data?.routines?.[selectedRoutine]?.days?.[selectedDay];
   const amrap = isAmrapDay(day);
-  const durationSecs = getAmrapDurationMinutes(day) * 60;
+  const emom = isEmomDay(day);
+  const timed = isTimedCircuitDay(day);
+  const durationSecs = getTimedCircuitDurationMinutes(day) * 60;
 
   setIsPausedWorkout(false);
   setWorkoutMode(true);
-  setActiveWorkoutScreen(amrap ? "amrap-active" : "active");
+  setActiveWorkoutScreen(
+    emom ? "emom-active" : amrap ? "amrap-active" : "active"
+  );
 
   setActiveExerciseIndex(0);
   setActiveSetIndex(0);
@@ -1276,7 +1384,8 @@ function startWorkout() {
 
   setSkippedSets(0);
   setAmrapCircuitsCompleted(0);
-  if (amrap) {
+  lastEmomMinuteRef.current = -1;
+  if (timed) {
     beginAmrapCountdown(durationSecs);
   } else {
     amrapEndsAtRef.current = null;
@@ -1375,7 +1484,12 @@ function updateAmrapPartialEntry(index, field, value) {
   );
 }
 
-function buildAmrapWorkoutRecord(durationSeconds, partialEntries) {
+function buildTimedCircuitRecord({
+  type = "amrap",
+  durationSeconds,
+  partialEntries = [],
+  roundsCompleted = amrapCircuitsCompleted,
+} = {}) {
   const day = currentDay;
   const partial = (partialEntries || [])
     .map((entry) => ({
@@ -1392,6 +1506,29 @@ function buildAmrapWorkoutRecord(durationSeconds, partialEntries) {
     );
 
   const routine = data?.routines?.[selectedRoutine];
+  const durationMinutes =
+    type === "emom"
+      ? getEmomDurationMinutes(day)
+      : getAmrapDurationMinutes(day);
+
+  const circuit =
+    (day?.exercises || []).length > 0
+      ? (day.exercises || []).map((exercise) => ({
+          name: exercise.name,
+          plannedWeight:
+            exercise.sets?.[0]?.plannedWeight ??
+            exercise.sets?.[0]?.weight ??
+            "",
+          targetReps:
+            exercise.sets?.[0]?.targetReps ??
+            exercise.sets?.[0]?.reps ??
+            "",
+        }))
+      : (amrapPartialEntries || []).map((entry) => ({
+          name: entry.name,
+          plannedWeight: entry.plannedWeight || "",
+          targetReps: entry.targetReps || "",
+        }));
 
   return {
     id: crypto.randomUUID(),
@@ -1407,48 +1544,61 @@ function buildAmrapWorkoutRecord(durationSeconds, partialEntries) {
       `Routine ${Number(selectedRoutine) + 1}`,
     day: day?.name || "",
     workoutType: day?.name || "",
-    type: "amrap",
+    type,
     duration: formatTime(durationSeconds),
     durationSeconds: Math.max(0, durationSeconds),
-    durationMinutes: getAmrapDurationMinutes(day),
-    circuitsCompleted: amrapCircuitsCompleted,
-    partialCircuit: partial,
-    circuit:
-      (day?.exercises || []).length > 0
-        ? (day.exercises || []).map((exercise) => ({
-            name: exercise.name,
-            plannedWeight:
-              exercise.sets?.[0]?.plannedWeight ??
-              exercise.sets?.[0]?.weight ??
-              "",
-            targetReps:
-              exercise.sets?.[0]?.targetReps ??
-              exercise.sets?.[0]?.reps ??
-              "",
-          }))
-        : (amrapPartialEntries || []).map((entry) => ({
-            name: entry.name,
-            plannedWeight: entry.plannedWeight || "",
-            targetReps: entry.targetReps || "",
-          })),
+    durationMinutes,
+    circuitsCompleted: roundsCompleted,
+    roundsCompleted,
+    partialCircuit: type === "amrap" ? partial : [],
+    circuit,
     exercises: [],
   };
 }
 
-async function endAndSaveAmrapWorkout({
+function buildAmrapWorkoutRecord(durationSeconds, partialEntries) {
+  return buildTimedCircuitRecord({
+    type: "amrap",
+    durationSeconds,
+    partialEntries,
+  });
+}
+
+function buildEmomWorkoutRecord(durationSeconds) {
+  const plannedMinutes = getEmomDurationMinutes(currentDay);
+  const rounds = Math.max(
+    amrapCircuitsCompleted,
+    Math.min(
+      plannedMinutes,
+      Math.floor(Math.max(0, durationSeconds) / 60)
+    )
+  );
+  return buildTimedCircuitRecord({
+    type: "emom",
+    durationSeconds,
+    roundsCompleted: rounds,
+  });
+}
+
+async function endAndSaveTimedCircuitWorkout({
+  type = "amrap",
   includePartial = false,
   partialEntries = amrapPartialEntries,
 } = {}) {
   setEndWorkoutBusy(true);
   try {
+    const plannedSecs = getTimedCircuitDurationMinutes(currentDay) * 60;
     const durationSeconds = workoutStartTime
       ? Math.floor((Date.now() - workoutStartTime) / 1000)
-      : getAmrapDurationMinutes(currentDay) * 60 - amrapSecondsRemaining;
+      : plannedSecs - amrapSecondsRemaining;
 
-    const workoutRecord = buildAmrapWorkoutRecord(
-      Math.max(0, durationSeconds),
-      includePartial ? partialEntries : []
-    );
+    const workoutRecord =
+      type === "emom"
+        ? buildEmomWorkoutRecord(Math.max(0, durationSeconds))
+        : buildAmrapWorkoutRecord(
+            Math.max(0, durationSeconds),
+            includePartial ? partialEntries : []
+          );
 
     const nextHistory = [
       workoutRecord,
@@ -1503,15 +1653,26 @@ async function endAndSaveAmrapWorkout({
     setStretchStartTime(Date.now());
     setWorkoutMode(true);
     setActiveWorkoutScreen("stretch");
+    unlockWorkoutAudio();
     setAmrapSecondsRemaining(0);
     setShowEndWorkoutConfirm(false);
     playFootballWhistle();
   } catch (err) {
-    console.error("End and save AMRAP failed", err);
-    alert("Could not save AMRAP workout to the cloud. Please try again.");
+    console.error(`End and save ${type.toUpperCase()} failed`, err);
+    alert(
+      `Could not save ${type.toUpperCase()} workout to the cloud. Please try again.`
+    );
   } finally {
     setEndWorkoutBusy(false);
   }
+}
+
+async function endAndSaveAmrapWorkout(options = {}) {
+  return endAndSaveTimedCircuitWorkout({ type: "amrap", ...options });
+}
+
+async function endAndSaveEmomWorkout(options = {}) {
+  return endAndSaveTimedCircuitWorkout({ type: "emom", ...options });
 }
 
 async function persistWorkoutCloudPayload({
@@ -1547,24 +1708,47 @@ async function persistWorkoutCloudPayload({
   return payload;
 }
 
-function commitCurrentSetActuals(sourceData) {
-  const updated = JSON.parse(JSON.stringify(sourceData));
-  const set =
-    updated?.routines?.[selectedRoutine]?.days?.[selectedDay]?.exercises?.[
-      activeExerciseIndex
-    ]?.sets?.[activeSetIndex];
-
-  if (!set) return updated;
-
+function fillSetActualsIfEmpty(set) {
+  if (!set) return;
   if (set.actualReps === undefined || set.actualReps === "") {
     set.actualReps = set.targetReps ?? set.reps ?? "";
   }
-
   if (set.actualWeight === undefined || set.actualWeight === "") {
     set.actualWeight = set.plannedWeight ?? set.weight ?? "";
   }
+}
+
+/** Commit actuals for every set completed so far (plus current when requested). */
+function commitProgressActuals(
+  sourceData,
+  { includeCurrent = true, upToExerciseIndex, upToSetIndex } = {}
+) {
+  const updated = JSON.parse(JSON.stringify(sourceData));
+  const day = updated?.routines?.[selectedRoutine]?.days?.[selectedDay];
+  if (!day?.exercises) return updated;
+
+  const exLimit =
+    upToExerciseIndex === undefined ? activeExerciseIndex : upToExerciseIndex;
+  const setLimit =
+    upToSetIndex === undefined ? activeSetIndex : upToSetIndex;
+
+  day.exercises.forEach((exercise, exIdx) => {
+    (exercise.sets || []).forEach((set, setIdx) => {
+      const beforeExercise = exIdx < exLimit;
+      const earlierSet = exIdx === exLimit && setIdx < setLimit;
+      const currentSet =
+        includeCurrent && exIdx === exLimit && setIdx === setLimit;
+      if (beforeExercise || earlierSet || currentSet) {
+        fillSetActualsIfEmpty(set);
+      }
+    });
+  });
 
   return updated;
+}
+
+function commitCurrentSetActuals(sourceData) {
+  return commitProgressActuals(sourceData, { includeCurrent: true });
 }
 
 function clearDayProgress(sourceData, routineKey, dayIndex) {
@@ -1652,6 +1836,10 @@ async function pauseAndExitWorkout() {
 }
 
 async function endAndSaveWorkout() {
+  if (isEmomDay(currentDay) || activeWorkoutScreen?.startsWith("emom")) {
+    await endAndSaveEmomWorkout();
+    return;
+  }
   if (isAmrapDay(currentDay) || activeWorkoutScreen?.startsWith("amrap")) {
     await endAndSaveAmrapWorkout({
       includePartial: activeWorkoutScreen === "amrap-partial",
@@ -1666,11 +1854,34 @@ async function endAndSaveWorkout() {
       ? Math.floor((Date.now() - workoutStartTime) / 1000)
       : workoutSeconds;
 
-    const dataWithCurrentSet = commitCurrentSetActuals(data);
+    const dataWithProgress = commitProgressActuals(data, {
+      includeCurrent: true,
+    });
     const workoutRecord = buildWorkoutRecordFromData(
-      dataWithCurrentSet,
+      dataWithProgress,
       durationSeconds
     );
+
+    const finisher = getDayFinisher(currentDay);
+    if (finisher && activeWorkoutScreen?.startsWith("finisher")) {
+      const circuit = (finisher.exercises || []).map((exercise) => ({
+        name: exercise.name,
+        plannedWeight:
+          exercise.sets?.[0]?.plannedWeight ??
+          exercise.sets?.[0]?.weight ??
+          "",
+        targetReps:
+          exercise.sets?.[0]?.targetReps ?? exercise.sets?.[0]?.reps ?? "",
+      }));
+      workoutRecord.finisher = {
+        mode: finisher.mode,
+        durationMinutes: finisher.durationMinutes,
+        circuitsCompleted: amrapCircuitsCompleted,
+        roundsCompleted: amrapCircuitsCompleted,
+        circuit,
+        partialCircuit: [],
+      };
+    }
 
     const nextHistory = [
       workoutRecord,
@@ -1690,7 +1901,7 @@ async function endAndSaveWorkout() {
         : selectedDay + 1;
 
     const nextData = clearDayProgress(
-      dataWithCurrentSet,
+      dataWithProgress,
       selectedRoutine,
       nextDay
     );
@@ -1728,6 +1939,7 @@ async function endAndSaveWorkout() {
     setStretchStartTime(Date.now());
     setWorkoutMode(true);
     setActiveWorkoutScreen("stretch");
+    unlockWorkoutAudio();
     setExpandedExerciseIndex(null);
     setShowEndWorkoutConfirm(false);
     playFootballWhistle();
@@ -1744,6 +1956,7 @@ function getTodaySaveKey() {
 }
 
 function beginStretchSession({ only = false } = {}) {
+  unlockWorkoutAudio();
   setStretchOnlyMode(Boolean(only));
   setStretchRoutineName("");
   setStretchSeconds(0);
@@ -1898,7 +2111,11 @@ async function endAndDiscardWorkout() {
 }
 
 function handleFinishWorkout() {
-  if (isAmrapDay(currentDay)) {
+  if (isEmomDay(currentDay) || activeWorkoutScreen?.startsWith("emom")) {
+    void endAndSaveEmomWorkout();
+    return;
+  }
+  if (isAmrapDay(currentDay) || activeWorkoutScreen?.startsWith("amrap")) {
     void endAndSaveAmrapWorkout({
       includePartial: activeWorkoutScreen === "amrap-partial",
       partialEntries: amrapPartialEntries,
@@ -1927,50 +2144,61 @@ function formatTime(totalSeconds) {
 
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
-function advanceWorkout() {
-if (activeSet) {
-  const updated = { ...data };
-  const routines = { ...updated.routines };
+function startFinisherSession() {
+  const finisher = getDayFinisher(currentDay);
+  if (!finisher || !(finisher.exercises || []).length) return false;
 
-const week = routines?.[selectedRoutine];
+  const committed = commitProgressActuals(data, { includeCurrent: true });
+  setData(committed);
 
-if (!week) return;
+  clearRestDeadline();
+  setRestPaused(false);
+  setAmrapCircuitsCompleted(0);
+  lastEmomMinuteRef.current = -1;
+  setActiveExerciseIndex(0);
+  setActiveSetIndex(0);
 
-const day = week.days?.[selectedDay];
+  const durationSecs = Math.max(1, Number(finisher.durationMinutes) || 10) * 60;
+  beginAmrapCountdown(durationSecs);
 
-if (!day) return;
-
-const exercise = day.exercises?.[activeExerciseIndex];
-
-if (!exercise) return;
-
-const set = exercise.sets?.[activeSetIndex];
-
-if (!set) return;
-
-  if (set) {
-    if (
-      set.actualReps === undefined ||
-      set.actualReps === ""
-    ) {
-      set.actualReps = set.targetReps;
-    }
-
-    if (
-      set.actualWeight === undefined ||
-      set.actualWeight === ""
-    ) {
-      set.actualWeight = set.plannedWeight;
-    }
+  if (finisher.mode === "emom") {
+    setAmrapPartialEntries([]);
+    setActiveWorkoutScreen("finisher-emom");
+  } else {
+    setAmrapPartialEntries(
+      (finisher.exercises || []).map((exercise) => ({
+        name: exercise.name,
+        loggingMode: exercise.loggingMode || null,
+        plannedWeight:
+          exercise.sets?.[0]?.plannedWeight ??
+          exercise.sets?.[0]?.weight ??
+          "",
+        targetReps:
+          exercise.sets?.[0]?.targetReps ?? exercise.sets?.[0]?.reps ?? "",
+        actualWeight: "",
+        actualReps: "",
+      }))
+    );
+    setActiveWorkoutScreen("finisher-amrap");
   }
 
-  updated.routines = routines;
-  setData(updated);
+  playFootballWhistle();
+  return true;
 }
+
+function advanceWorkout() {
+  if (activeSet) {
+    setData(
+      commitProgressActuals(data, {
+        includeCurrent: true,
+      })
+    );
+  }
   const isFinalSet = isFinalSetOfWorkout;
   const isLastSet = isLastSetOfExercise;
 
   if (isFinalSet) {
+    if (startFinisherSession()) return;
     handleFinishWorkout();
     return;
   }
@@ -1994,6 +2222,7 @@ function skipExercise() {
   }
 
   if (isLastExercise) {
+    if (startFinisherSession()) return;
     handleFinishWorkout();
     return;
   }
@@ -2079,7 +2308,12 @@ syncTimersRef.current = () => {
     }
   }
 
-  if (s.activeWorkoutScreen === "amrap-active") {
+  if (
+    s.activeWorkoutScreen === "amrap-active" ||
+    s.activeWorkoutScreen === "emom-active" ||
+    s.activeWorkoutScreen === "finisher-amrap" ||
+    s.activeWorkoutScreen === "finisher-emom"
+  ) {
     if (!amrapEndsAtRef.current && s.amrapSecondsRemaining > 0) {
       amrapEndsAtRef.current = Date.now() + s.amrapSecondsRemaining * 1000;
     }
@@ -2089,7 +2323,18 @@ syncTimersRef.current = () => {
       if (remaining <= 0 && !amrapCompletedRef.current) {
         amrapCompletedRef.current = true;
         playTimerAlert();
-        queueMicrotask(() => openAmrapPartialEntry());
+        queueMicrotask(() => {
+          if (
+            s.activeWorkoutScreen === "finisher-amrap" ||
+            s.activeWorkoutScreen === "finisher-emom"
+          ) {
+            void endAndSaveWorkout();
+          } else if (s.activeWorkoutScreen === "emom-active") {
+            void endAndSaveEmomWorkout();
+          } else {
+            openAmrapPartialEntry();
+          }
+        });
       }
     }
   }
@@ -2231,6 +2476,7 @@ if (!isDataLoaded)
     isLastSetOfExercise,
     skipExercise,
     setRestSeconds,
+    adjustRestCountdown,
     setRestPaused,
     setSkippedSets,
     formatTime,
