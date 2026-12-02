@@ -256,11 +256,18 @@ export default function WorkoutPreviewPage(props) {
     : null;
   const detailSets = detailExercise?.sets || [];
 
-  function renderSetChips(sets, { limit = null } = {}) {
+  function renderSetChips(sets, { limit = null, size = "default" } = {}) {
     const list = limit == null ? sets : sets.slice(0, limit);
     const extra = limit == null ? 0 : Math.max(0, sets.length - limit);
+    const large = size === "large";
     return (
-      <div className="flex flex-wrap gap-1.5">
+      <div
+        className={
+          large
+            ? "flex h-full min-h-0 w-full flex-wrap content-stretch items-stretch gap-2.5"
+            : "flex flex-wrap gap-1.5"
+        }
+      >
         {list.map((set, idx) => {
           const muted = isWarmOrRamp(set);
           const weight = getSetWeight(set) || "-";
@@ -268,16 +275,36 @@ export default function WorkoutPreviewPage(props) {
           return (
             <div
               key={idx}
-              className={`rounded-lg border px-2 py-1.5 text-center min-w-[3.4rem] ${
-                muted
-                  ? "border-white/8 bg-white/[0.03] text-white/45"
-                  : "border-[#c7a86a33] bg-[#c7a86a12] text-[#e6d7b4]"
-              }`}
+              className={
+                large
+                  ? `flex min-h-[4.75rem] min-w-[5.5rem] flex-1 flex-col items-center justify-center rounded-2xl border px-3 py-3 text-center ${
+                      muted
+                        ? "border-white/8 bg-white/[0.03] text-white/45"
+                        : "border-[#c7a86a33] bg-[#c7a86a12] text-[#e6d7b4]"
+                    }`
+                  : `rounded-lg border px-2 py-1.5 text-center min-w-[3.4rem] ${
+                      muted
+                        ? "border-white/8 bg-white/[0.03] text-white/45"
+                        : "border-[#c7a86a33] bg-[#c7a86a12] text-[#e6d7b4]"
+                    }`
+              }
             >
-              <div className="text-[9px] uppercase tracking-wide opacity-60">
-                {idx + 1}
+              <div
+                className={
+                  large
+                    ? "text-[11px] uppercase tracking-[0.14em] opacity-60"
+                    : "text-[9px] uppercase tracking-wide opacity-60"
+                }
+              >
+                Set {idx + 1}
               </div>
-              <div className="text-[11px] font-semibold leading-tight">
+              <div
+                className={
+                  large
+                    ? "mt-1 text-lg font-semibold leading-tight"
+                    : "text-[11px] font-semibold leading-tight"
+                }
+              >
                 {weight}×{reps}
               </div>
             </div>
@@ -314,7 +341,7 @@ export default function WorkoutPreviewPage(props) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Shared header */}
-      <div className="mb-3 grid shrink-0 grid-cols-[auto_1fr] items-center gap-2 pt-5 landscape:mb-4 landscape:grid-cols-[auto_minmax(0,1fr)_auto] landscape:gap-3">
+      <div className="mb-3 grid shrink-0 grid-cols-[auto_1fr] items-center gap-2 pt-5 landscape:mb-3 landscape:gap-3">
         <button
           onClick={() => {
             if (props.settingsSource === "preview") {
@@ -323,23 +350,23 @@ export default function WorkoutPreviewPage(props) {
               props.setActiveScreen("landing");
             }
           }}
-          className="inline-flex items-center gap-2 rounded-2xl border-white/10 bg-black/60 px-4 py-2 text-base text-white backdrop-blur-md transition hover:bg-black/70 active:scale-[0.97]"
+          className="inline-flex items-center gap-2 rounded-2xl border-white/10 bg-black/60 px-4 py-2 text-base text-white backdrop-blur-md transition hover:bg-black/70 active:scale-[0.97] landscape:px-5 landscape:py-3"
         >
           <ArrowLeft size={10} />
         </button>
 
-        <div className="relative min-w-0" ref={routineMenuRef}>
+        <div className="relative min-w-0 w-full" ref={routineMenuRef}>
           <button
             type="button"
             onClick={() => setRoutineMenuOpen((open) => !open)}
             aria-haspopup="listbox"
             aria-expanded={routineMenuOpen}
-            className="inline-flex w-full items-center justify-between gap-2 rounded-xl border border-white/15 bg-black/30 py-1.5 pl-2.5 pr-3 text-sm text-white/90 transition hover:bg-black/45 active:scale-[0.98]"
+            className="inline-flex w-full items-center justify-between gap-2 rounded-xl border border-white/15 bg-black/30 py-1.5 pl-2.5 pr-3 text-sm text-white/90 transition hover:bg-black/45 active:scale-[0.98] landscape:rounded-2xl landscape:py-3 landscape:pl-4 landscape:pr-4 landscape:text-base"
           >
             <span className="flex min-w-0 items-center gap-2.5">
-              <span className="h-7 w-[3px] shrink-0 rounded-full bg-[#c7a86a]/80" />
+              <span className="h-7 w-[3px] shrink-0 rounded-full bg-[#c7a86a]/80 landscape:h-8" />
               <span className="min-w-0 text-left">
-                <span className="mb-0.5 block text-[10px] uppercase leading-none tracking-[0.14em] text-white/40">
+                <span className="mb-0.5 block text-[10px] uppercase leading-none tracking-[0.14em] text-white/40 landscape:text-[11px]">
                   Routine
                 </span>
                 <span className="block truncate font-semibold text-[#f0e6d0] app-fluid-title">
@@ -376,7 +403,7 @@ export default function WorkoutPreviewPage(props) {
                         role="option"
                         aria-selected={isSelected}
                         onClick={() => switchRoutine(routineKey)}
-                        className={`w-full px-3 py-2.5 text-left text-sm transition ${
+                        className={`w-full px-3 py-2.5 text-left text-sm transition landscape:px-4 landscape:py-3 landscape:text-base ${
                           isSelected
                             ? "bg-[#c7a86a]/20 text-[#d7c7a4]"
                             : "text-white/85 hover:bg-white/5"
@@ -400,7 +427,7 @@ export default function WorkoutPreviewPage(props) {
                 <button
                   type="button"
                   onClick={openRoutineEditor}
-                  className="w-full px-3 py-2.5 text-left text-sm text-white/80 transition hover:bg-white/5 active:scale-[0.99]"
+                  className="w-full px-3 py-2.5 text-left text-sm text-white/80 transition hover:bg-white/5 active:scale-[0.99] landscape:px-4 landscape:py-3 landscape:text-base"
                 >
                   Edit routines
                 </button>
@@ -408,18 +435,12 @@ export default function WorkoutPreviewPage(props) {
             </div>
           )}
         </div>
-
-        {currentDay && (
-          <div className="col-span-2 hidden min-w-0 px-1 text-right text-xs text-white/45 landscape:col-span-1 landscape:block app-fluid-body">
-            {dayMeta}
-          </div>
-        )}
       </div>
 
       {/* Day Selector */}
       <div className="relative mb-4 shrink-0">
         <div className="rounded-2xl border border-white/10 bg-black/30 p-1 backdrop-blur-md">
-          <div className="flex gap-1 overflow-x-auto no-scrollbar landscape:gap-1.5">
+          <div className="flex gap-1 overflow-x-auto no-scrollbar landscape:w-full landscape:gap-1.5 landscape:overflow-visible">
             {currentRoutine?.days?.map((day, index) => {
               const exerciseCount = day.exercises?.length || 0;
               const isSelected = index === selectedDay;
@@ -431,14 +452,14 @@ export default function WorkoutPreviewPage(props) {
                     setSelectedDay(index);
                     setExpandedExerciseIndex(null);
                   }}
-                  className={`shrink-0 rounded-xl px-3.5 py-2 text-left transition-all duration-200 active:scale-[0.98] landscape:px-4 landscape:py-2.5 ${
+                  className={`shrink-0 rounded-xl px-3.5 py-2 text-left transition-all duration-200 active:scale-[0.98] landscape:min-w-0 landscape:flex-1 landscape:px-3 landscape:py-2.5 landscape:text-center ${
                     isSelected
                       ? "bg-[#c7a86a] text-black shadow-[0_0_18px_rgba(199,168,106,0.35)]"
                       : "text-white/75 hover:bg-white/5 hover:text-white"
                   }`}
                 >
                   <div
-                    className={`whitespace-nowrap text-sm leading-tight ${
+                    className={`whitespace-nowrap text-sm leading-tight landscape:truncate ${
                       isSelected ? "font-semibold" : "font-medium"
                     }`}
                   >
@@ -468,9 +489,9 @@ export default function WorkoutPreviewPage(props) {
       )}
 
       {/* Portrait list + Landscape two-pane */}
-      <div className="landscape:flex landscape:min-h-[calc(100dvh-12rem)] landscape:flex-1 landscape:gap-5 landscape:pb-2">
+      <div className="landscape:flex landscape:min-h-[calc(100dvh-11rem)] landscape:flex-1 landscape:gap-5 landscape:pb-2">
         {/* Exercise list */}
-        <div className="space-y-3 pb-24 landscape:min-h-0 landscape:w-[min(48%,420px)] landscape:shrink-0 landscape:space-y-2 landscape:overflow-y-auto landscape:pb-2">
+        <div className="space-y-3 pb-24 landscape:flex landscape:min-h-0 landscape:w-[min(46%,440px)] landscape:shrink-0 landscape:flex-col landscape:gap-2 landscape:space-y-0 landscape:overflow-y-auto landscape:pb-0">
           {currentDay?.exercises?.map((exercise, i) => {
             const isExpanded = expandedExerciseIndex === i;
             const isActiveDetail = detailIndex === i;
@@ -485,7 +506,7 @@ export default function WorkoutPreviewPage(props) {
                 onClick={() =>
                   setExpandedExerciseIndex(isExpanded ? null : i)
                 }
-                className={`relative cursor-pointer overflow-hidden rounded-3xl border bg-black/40 backdrop-blur-md transition-all duration-200 active:scale-[0.98] landscape:rounded-2xl ${
+                className={`relative cursor-pointer overflow-hidden rounded-3xl border bg-black/40 backdrop-blur-md transition-all duration-200 active:scale-[0.98] landscape:flex landscape:min-h-[5.25rem] landscape:flex-1 landscape:items-center landscape:rounded-2xl ${
                   isExpanded || isActiveDetail
                     ? "border-[#c7a86a66] shadow-[0_0_28px_rgba(199,168,106,0.28)]"
                     : "border-white/10 shadow-[0_0_12px_rgba(0,0,0,0.25)]"
@@ -511,19 +532,19 @@ export default function WorkoutPreviewPage(props) {
                 </div>
 
                 <div
-                  className={`relative p-4 transition-all duration-300 landscape:p-3.5 landscape:pr-[36%] ${
+                  className={`relative p-4 transition-all duration-300 landscape:flex landscape:h-full landscape:w-full landscape:items-center landscape:p-4 landscape:pr-[36%] ${
                     isExpanded ? "pr-[46%]" : "pr-[40%]"
                   }`}
                 >
-                  <div className="flex items-start gap-2.5">
-                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#c7a86a40] text-[11px] text-[#d7c7a4]/70">
+                  <div className="flex items-start gap-2.5 landscape:w-full landscape:items-center">
+                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#c7a86a40] text-[11px] text-[#d7c7a4]/70 landscape:mt-0 landscape:h-9 landscape:w-9 landscape:text-sm">
                       {i + 1}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium leading-snug text-white">
+                      <div className="text-sm font-medium leading-snug text-white landscape:text-base">
                         {exercise.name}
                       </div>
-                      <div className="mt-1 text-[11px] text-white/40">
+                      <div className="mt-1 text-[11px] text-white/40 landscape:text-xs">
                         {getExerciseSummary(exercise)}
                       </div>
                     </div>
@@ -546,24 +567,24 @@ export default function WorkoutPreviewPage(props) {
         </div>
 
         {/* Landscape detail pane */}
-        <div className="hidden min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/10 bg-black/40 p-4 backdrop-blur-md landscape:flex">
+        <div className="hidden min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/10 bg-black/40 p-4 backdrop-blur-md landscape:flex landscape:p-5">
           {detailExercise ? (
             <>
               <div className="mb-3 flex shrink-0 items-start gap-3">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#c7a86a40] text-xs text-[#d7c7a4]/80">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#c7a86a40] text-sm text-[#d7c7a4]/80">
                   {(detailIndex ?? 0) + 1}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="font-semibold text-white app-fluid-title">
                     {detailExercise.name}
                   </div>
-                  <div className="mt-1 text-xs text-white/45 app-fluid-body">
+                  <div className="mt-1 text-sm text-white/45 app-fluid-body">
                     {getExerciseSummary(detailExercise)}
                   </div>
                 </div>
               </div>
 
-              <div className="mb-4 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-black/50">
+              <div className="mb-4 flex min-h-0 flex-[0.85] items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-black/50">
                 {detailImage ? (
                   <img
                     src={detailImage}
@@ -579,8 +600,8 @@ export default function WorkoutPreviewPage(props) {
                 )}
               </div>
 
-              <div className="mb-4 shrink-0">
-                {renderSetChips(detailSets)}
+              <div className="mb-4 flex min-h-0 flex-1 flex-col">
+                {renderSetChips(detailSets, { size: "large" })}
               </div>
             </>
           ) : (
