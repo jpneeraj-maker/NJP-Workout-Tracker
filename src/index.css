@@ -77,10 +77,11 @@ body,
 /* Landscape / iPad: fluid type + denser media so side-by-side layouts breathe. */
 @media (orientation: landscape) {
   :root {
-    --app-title: clamp(1.05rem, 2.2vh, 1.45rem);
-    --app-body: clamp(0.85rem, 1.8vh, 1.05rem);
-    --app-mono: clamp(1.5rem, 5.5vh, 2.75rem);
-    --app-media-h: clamp(120px, 42vh, 280px);
+    --app-title: clamp(1.25rem, 3.2vh, 1.75rem);
+    --app-body: clamp(0.9rem, 2vh, 1.1rem);
+    --app-mono: clamp(1.75rem, 6vh, 3rem);
+    --app-timer: clamp(1.05rem, 2.6vh, 1.35rem);
+    --app-media-h: clamp(180px, 58vh, 420px);
   }
 }
 
@@ -89,6 +90,7 @@ body,
     --app-title: 1.125rem;
     --app-body: 0.875rem;
     --app-mono: 2.25rem;
+    --app-timer: 0.875rem;
     --app-media-h: min(32vh, 180px);
   }
 }
@@ -105,7 +107,20 @@ body,
   font-size: var(--app-mono);
 }
 
+.app-fluid-timer {
+  font-size: var(--app-timer);
+}
+
 .app-fluid-media {
   height: var(--app-media-h);
   min-height: 100px;
+}
+
+@media (orientation: landscape) {
+  .app-fluid-media {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: var(--app-media-h);
+    max-height: none;
+  }
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-const ITEM_HEIGHT = 36;
-const VISIBLE_ITEMS = 3;
+const DEFAULT_ITEM_HEIGHT = 36;
+const DEFAULT_VISIBLE_ITEMS = 3;
 const SETTLE_MS = 90;
 
 function nearestIndex(values, value) {
@@ -40,6 +40,8 @@ export default function WheelDial({
   onChange,
   unit = "",
   className = "",
+  itemHeight = DEFAULT_ITEM_HEIGHT,
+  visibleItems = DEFAULT_VISIBLE_ITEMS,
 }) {
   const scrollerRef = useRef(null);
   const frameRef = useRef(0);
@@ -51,6 +53,11 @@ export default function WheelDial({
     nearestIndex(values, value)
   );
 
+  const ITEM_HEIGHT = Math.max(28, Number(itemHeight) || DEFAULT_ITEM_HEIGHT);
+  const VISIBLE_ITEMS = Math.max(
+    3,
+    Math.floor(Number(visibleItems) || DEFAULT_VISIBLE_ITEMS)
+  );
   const pad = Math.floor(VISIBLE_ITEMS / 2);
   const height = ITEM_HEIGHT * VISIBLE_ITEMS;
 
@@ -169,7 +176,8 @@ export default function WheelDial({
   return (
     <div className={`relative select-none ${className}`}>
       <div
-        className="pointer-events-none absolute inset-x-1 top-1/2 z-[2] h-9 -translate-y-1/2 rounded-lg border border-white/10 bg-white/[0.06]"
+        className="pointer-events-none absolute inset-x-1 top-1/2 z-[2] -translate-y-1/2 rounded-lg border border-white/10 bg-white/[0.06]"
+        style={{ height: ITEM_HEIGHT }}
       />
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[3] h-5 bg-gradient-to-b from-black/70 to-transparent" />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-5 bg-gradient-to-t from-black/70 to-transparent" />
