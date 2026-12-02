@@ -253,7 +253,9 @@ const [activeSetIndex, setActiveSetIndex] = useState(
 const [workoutStartTime, setWorkoutStartTime] = useState(
   savedWorkoutState.workoutStartTime ?? null
 );
-const [workoutSeconds, setWorkoutSeconds] = useState(0);
+const [workoutSeconds, setWorkoutSeconds] = useState(
+  savedWorkoutState.workoutSeconds ?? 0
+);
 
 const [finalWorkoutSeconds, setFinalWorkoutSeconds] = useState(
   savedWorkoutState.finalWorkoutSeconds ?? 0
@@ -313,31 +315,63 @@ const [amrapPartialEntries, setAmrapPartialEntries] = useState(
   savedWorkoutState.amrapPartialEntries ?? []
 );
 
+function buildActiveWorkoutSnapshot(overrides = {}) {
+  return {
+    workoutMode,
+    activeWorkoutScreen,
+    activeExerciseIndex,
+    activeSetIndex,
+    workoutStartTime,
+    workoutSeconds,
+    restSeconds,
+    restPaused,
+    skippedSets,
+    activeScreen,
+    activeTab,
+    finalWorkoutSeconds,
+    isPaused: isPausedWorkout,
+    selectedRoutine,
+    selectedDay,
+    pausedAt: isPausedWorkout ? Date.now() : null,
+    amrapCircuitsCompleted,
+    amrapSecondsRemaining,
+    amrapPartialEntries,
+    ...overrides,
+  };
+}
+
+function writeActiveWorkoutSnapshot(snapshot) {
+  try {
+    localStorage.setItem("active-workout-state", JSON.stringify(snapshot));
+  } catch (err) {
+    console.warn("Failed to persist active workout state", err);
+  }
+}
+
+const sessionRef = useRef({});
+sessionRef.current = {
+  workoutMode,
+  activeWorkoutScreen,
+  activeExerciseIndex,
+  activeSetIndex,
+  workoutStartTime,
+  workoutSeconds,
+  restSeconds,
+  restPaused,
+  skippedSets,
+  activeScreen,
+  activeTab,
+  finalWorkoutSeconds,
+  isPausedWorkout,
+  selectedRoutine,
+  selectedDay,
+  amrapCircuitsCompleted,
+  amrapSecondsRemaining,
+  amrapPartialEntries,
+};
+
 useEffect(() => {
-  localStorage.setItem(
-    "active-workout-state",
-    JSON.stringify({
-      workoutMode,
-      activeWorkoutScreen,
-      activeExerciseIndex,
-      activeSetIndex,
-      workoutStartTime,
-      workoutSeconds,
-      restSeconds,
-      restPaused,
-      skippedSets,
-      activeScreen,
-      activeTab,
-      finalWorkoutSeconds,
-      isPaused: isPausedWorkout,
-      selectedRoutine,
-      selectedDay,
-      pausedAt: isPausedWorkout ? Date.now() : null,
-      amrapCircuitsCompleted,
-      amrapSecondsRemaining,
-      amrapPartialEntries,
-    })
-  );
+  writeActiveWorkoutSnapshot(buildActiveWorkoutSnapshot());
 }, [
   workoutMode,
   activeWorkoutScreen,
@@ -358,6 +392,39 @@ useEffect(() => {
   amrapSecondsRemaining,
   amrapPartialEntries,
 ]);
+
+// PWA close / background: treat an active workout as paused so reopen can resume.
+useEffect(() => {
+  const flushAsPausedIfNeeded = () => {
+    const s = sessionRef.current;
+    if (!s.workoutMode) return;
+
+    writeActiveWorkoutSnapshot({
+      ...s,
+      workoutMode: false,
+      isPaused: true,
+      activeScreen: "app",
+      activeTab: "workout",
+      pausedAt: Date.now(),
+    });
+
+    setIsPausedWorkout(true);
+    setWorkoutMode(false);
+    setActiveScreen("app");
+    setActiveTab("workout");
+  };
+
+  const onVisibility = () => {
+    if (document.visibilityState === "hidden") flushAsPausedIfNeeded();
+  };
+
+  window.addEventListener("pagehide", flushAsPausedIfNeeded);
+  document.addEventListener("visibilitychange", onVisibility);
+  return () => {
+    window.removeEventListener("pagehide", flushAsPausedIfNeeded);
+    document.removeEventListener("visibilitychange", onVisibility);
+  };
+}, []);
 
   useEffect(() => {
     // Never persist the empty bootstrapping default before load finishes.
@@ -496,53 +563,101 @@ rememberGoodCloudMeta({
   historyLength: resolvedHistory.length,
 });
 
-if (cloudSelectedRoutine !== undefined) {
-  setSelectedRoutine(cloudSelectedRoutine);
-}
+// Prefer local in-progress session (PWA close) over cloud; fall back to cloud pause.
+const localSession = (() => {
+  try {
+    return JSON.parse(localStorage.getItem("active-workout-state") || "{}");
+  } catch {
+    return {};
+  }
+})();
 
-if (cloudSelectedDay !== undefined) {
-  setSelectedDay(cloudSelectedDay);
-}
+const sessionToRestore =
+  localSession?.workoutMode === true || localSession?.isPaused === true
+    ? localSession
+    : cloudWorkoutState?.isPaused === true
+      ? cloudWorkoutState
+      : null;
 
-if (cloudWorkoutState?.isPaused === true) {
-  if (cloudWorkoutState.activeExerciseIndex !== undefined) {
-    setActiveExerciseIndex(cloudWorkoutState.activeExerciseIndex);
+if (sessionToRestore) {
+  if (sessionToRestore.selectedRoutine !== undefined) {
+    setSelectedRoutine(String(sessionToRestore.selectedRoutine));
+  } else if (cloudSelectedRoutine !== undefined) {
+    setSelectedRoutine(cloudSelectedRoutine);
   }
-  if (cloudWorkoutState.activeSetIndex !== undefined) {
-    setActiveSetIndex(cloudWorkoutState.activeSetIndex);
+  if (sessionToRestore.selectedDay !== undefined) {
+    setSelectedDay(Number(sessionToRestore.selectedDay));
+  } else if (cloudSelectedDay !== undefined) {
+    setSelectedDay(cloudSelectedDay);
   }
-  if (cloudWorkoutState.workoutSeconds !== undefined) {
-    setWorkoutSeconds(cloudWorkoutState.workoutSeconds);
+  if (sessionToRestore.activeExerciseIndex !== undefined) {
+    setActiveExerciseIndex(sessionToRestore.activeExerciseIndex);
   }
-  if (cloudWorkoutState.restSeconds !== undefined) {
-    setRestSeconds(cloudWorkoutState.restSeconds);
+  if (sessionToRestore.activeSetIndex !== undefined) {
+    setActiveSetIndex(sessionToRestore.activeSetIndex);
   }
-  if (cloudWorkoutState.restPaused !== undefined) {
-    setRestPaused(cloudWorkoutState.restPaused);
+  if (sessionToRestore.workoutSeconds !== undefined) {
+    setWorkoutSeconds(sessionToRestore.workoutSeconds);
   }
-  if (cloudWorkoutState.skippedSets !== undefined) {
-    setSkippedSets(cloudWorkoutState.skippedSets);
+  if (sessionToRestore.restSeconds !== undefined) {
+    setRestSeconds(sessionToRestore.restSeconds);
   }
-  if (cloudWorkoutState.workoutStartTime !== undefined) {
-    setWorkoutStartTime(cloudWorkoutState.workoutStartTime);
+  if (sessionToRestore.restPaused !== undefined) {
+    setRestPaused(sessionToRestore.restPaused);
   }
-  if (cloudWorkoutState.finalWorkoutSeconds !== undefined) {
-    setFinalWorkoutSeconds(cloudWorkoutState.finalWorkoutSeconds);
+  if (sessionToRestore.skippedSets !== undefined) {
+    setSkippedSets(sessionToRestore.skippedSets);
   }
-  if (cloudWorkoutState.activeWorkoutScreen !== undefined) {
-    setActiveWorkoutScreen(cloudWorkoutState.activeWorkoutScreen);
+  if (sessionToRestore.workoutStartTime !== undefined) {
+    setWorkoutStartTime(sessionToRestore.workoutStartTime);
   }
-  if (cloudWorkoutState.amrapCircuitsCompleted !== undefined) {
-    setAmrapCircuitsCompleted(cloudWorkoutState.amrapCircuitsCompleted);
+  if (sessionToRestore.finalWorkoutSeconds !== undefined) {
+    setFinalWorkoutSeconds(sessionToRestore.finalWorkoutSeconds);
   }
-  if (cloudWorkoutState.amrapSecondsRemaining !== undefined) {
-    setAmrapSecondsRemaining(cloudWorkoutState.amrapSecondsRemaining);
+  if (sessionToRestore.activeWorkoutScreen !== undefined) {
+    setActiveWorkoutScreen(sessionToRestore.activeWorkoutScreen);
   }
-  if (cloudWorkoutState.amrapPartialEntries !== undefined) {
-    setAmrapPartialEntries(cloudWorkoutState.amrapPartialEntries);
+  if (sessionToRestore.amrapCircuitsCompleted !== undefined) {
+    setAmrapCircuitsCompleted(sessionToRestore.amrapCircuitsCompleted);
   }
+  if (sessionToRestore.amrapSecondsRemaining !== undefined) {
+    setAmrapSecondsRemaining(sessionToRestore.amrapSecondsRemaining);
+  }
+  if (sessionToRestore.amrapPartialEntries !== undefined) {
+    setAmrapPartialEntries(sessionToRestore.amrapPartialEntries);
+  }
+
+  // Land on preview with Resume (paused), matching intentional pause UX.
   setIsPausedWorkout(true);
   setWorkoutMode(false);
+  setActiveScreen("app");
+  setActiveTab("workout");
+  writeActiveWorkoutSnapshot({
+    ...sessionToRestore,
+    workoutMode: false,
+    isPaused: true,
+    activeScreen: "app",
+    activeTab: "workout",
+    pausedAt: Date.now(),
+  });
+} else {
+  if (cloudSelectedRoutine !== undefined) {
+    setSelectedRoutine(cloudSelectedRoutine);
+  }
+  if (cloudSelectedDay !== undefined) {
+    setSelectedDay(cloudSelectedDay);
+  }
+
+  // No mid-workout: reopen Settings if an unsaved draft exists.
+  try {
+    const unsaved = localStorage.getItem("settings-unsaved-draft");
+    if (unsaved) {
+      setActiveScreen("app");
+      setActiveTab("settings");
+    }
+  } catch {
+    // ignore
+  }
 }
 
   } catch (err) {
@@ -565,6 +680,54 @@ if (cloudWorkoutState?.isPaused === true) {
         history: localHistory,
       })
     );
+
+    // Still restore local mid-workout / Settings draft when offline.
+    try {
+      const localSession = JSON.parse(
+        localStorage.getItem("active-workout-state") || "{}"
+      );
+      if (localSession?.workoutMode === true || localSession?.isPaused === true) {
+        if (localSession.selectedRoutine !== undefined) {
+          setSelectedRoutine(String(localSession.selectedRoutine));
+        }
+        if (localSession.selectedDay !== undefined) {
+          setSelectedDay(Number(localSession.selectedDay));
+        }
+        if (localSession.activeExerciseIndex !== undefined) {
+          setActiveExerciseIndex(localSession.activeExerciseIndex);
+        }
+        if (localSession.activeSetIndex !== undefined) {
+          setActiveSetIndex(localSession.activeSetIndex);
+        }
+        if (localSession.workoutSeconds !== undefined) {
+          setWorkoutSeconds(localSession.workoutSeconds);
+        }
+        if (localSession.restSeconds !== undefined) {
+          setRestSeconds(localSession.restSeconds);
+        }
+        if (localSession.activeWorkoutScreen !== undefined) {
+          setActiveWorkoutScreen(localSession.activeWorkoutScreen);
+        }
+        if (localSession.amrapCircuitsCompleted !== undefined) {
+          setAmrapCircuitsCompleted(localSession.amrapCircuitsCompleted);
+        }
+        if (localSession.amrapSecondsRemaining !== undefined) {
+          setAmrapSecondsRemaining(localSession.amrapSecondsRemaining);
+        }
+        if (localSession.amrapPartialEntries !== undefined) {
+          setAmrapPartialEntries(localSession.amrapPartialEntries);
+        }
+        setIsPausedWorkout(true);
+        setWorkoutMode(false);
+        setActiveScreen("app");
+        setActiveTab("workout");
+      } else if (localStorage.getItem("settings-unsaved-draft")) {
+        setActiveScreen("app");
+        setActiveTab("settings");
+      }
+    } catch {
+      // ignore
+    }
   } finally {
     // ✅ ALWAYS runs
     console.log("LOAD COMPLETE");
@@ -604,6 +767,11 @@ useEffect(() => {
         return;
       }
       settingsUnsavedRef.current = false;
+      try {
+        localStorage.removeItem("settings-unsaved-draft");
+      } catch {
+        // ignore
+      }
     }
 
     setWorkoutMode(false);

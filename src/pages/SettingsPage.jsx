@@ -326,6 +326,7 @@ export default function SettingsPage(props) {
   } = props;
 
   const SETTINGS_ROUTINE_KEY = "settings-active-routine";
+  const SETTINGS_UNSAVED_DRAFT_KEY = "settings-unsaved-draft";
 
   function readSavedSettingsRoutineIndex() {
     try {
@@ -339,6 +340,41 @@ export default function SettingsPage(props) {
     }
     const fromWorkout = Number(selectedRoutine);
     return Number.isFinite(fromWorkout) && fromWorkout >= 0 ? fromWorkout : 0;
+  }
+
+  function readUnsavedSettingsDraft() {
+    try {
+      const raw = localStorage.getItem(SETTINGS_UNSAVED_DRAFT_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed?.draftProgram) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  function clearUnsavedSettingsDraft() {
+    try {
+      localStorage.removeItem(SETTINGS_UNSAVED_DRAFT_KEY);
+    } catch {
+      // ignore
+    }
+  }
+
+  function writeUnsavedSettingsDraft(draft, routineIndex) {
+    try {
+      localStorage.setItem(
+        SETTINGS_UNSAVED_DRAFT_KEY,
+        JSON.stringify({
+          draftProgram: draft,
+          activeRoutineIndex: routineIndex,
+          savedAt: new Date().toISOString(),
+        })
+      );
+    } catch (err) {
+      console.warn("Failed to persist unsaved Settings draft", err);
+    }
   }
 
  const [draftProgram, setDraftProgramRaw] = useState({
@@ -516,20 +552,41 @@ function normalizeProgramDraft(source) {
   return cloned;
 }
 
+const [saveStatus, setSaveStatus] = useState("");
+const [activeRoutineIndex, setActiveRoutineIndex] = useState(() =>
+  readSavedSettingsRoutineIndex()
+);
+
 useEffect(() => {
   if (!data || isInitialized) return;
 
-  const cloned = normalizeProgramDraft(data);
+  const savedBaseline = normalizeProgramDraft(data);
+  const unsaved = readUnsavedSettingsDraft();
+  const hasUnsaved = Boolean(unsaved?.draftProgram);
+  const draft = hasUnsaved
+    ? normalizeProgramDraft(unsaved.draftProgram)
+    : savedBaseline;
 
   undoStackRef.current = [];
   setCanUndo(false);
   coalesceGateRef.current = 0;
   clearExerciseUndoStacks();
-  setDraftProgramRaw(cloned);
-  lastSavedDraftJsonRef.current = JSON.stringify(cloned);
-  setIsDirty(false);
-  isDirtyRef.current = false;
-  onUnsavedChange?.(false);
+  setDraftProgramRaw(draft);
+  lastSavedDraftJsonRef.current = JSON.stringify(savedBaseline);
+
+  if (
+    hasUnsaved &&
+    Number.isFinite(Number(unsaved.activeRoutineIndex)) &&
+    Number(unsaved.activeRoutineIndex) >= 0
+  ) {
+    setActiveRoutineIndex(Number(unsaved.activeRoutineIndex));
+  }
+
+  const dirty =
+    hasUnsaved && JSON.stringify(draft) !== lastSavedDraftJsonRef.current;
+  setIsDirty(dirty);
+  isDirtyRef.current = dirty;
+  onUnsavedChange?.(dirty);
   setIsInitialized(true);
 }, [data, isInitialized, onUnsavedChange]);
 
@@ -554,8 +611,6 @@ useEffect(() => {
   });
 }, [data, isInitialized, onUnsavedChange]);
 
-const [saveStatus, setSaveStatus] = useState("");
-
 useEffect(() => {
   if (!isInitialized || !draftProgram) return;
   const draftJson = JSON.stringify(draftProgram);
@@ -564,6 +619,21 @@ useEffect(() => {
   isDirtyRef.current = dirty;
   onUnsavedChange?.(dirty);
 }, [draftProgram, isInitialized, onUnsavedChange]);
+
+// Keep unsaved Settings drafts across PWA close/reopen.
+useEffect(() => {
+  if (!isInitialized || !draftProgram) return;
+  if (!isDirty) {
+    clearUnsavedSettingsDraft();
+    return;
+  }
+
+  const timeout = setTimeout(() => {
+    writeUnsavedSettingsDraft(draftProgram, activeRoutineIndex);
+  }, 400);
+
+  return () => clearTimeout(timeout);
+}, [draftProgram, activeRoutineIndex, isDirty, isInitialized]);
 
 function handleSaveProgram() {
   if (!draftProgram?.routines?.length) {
@@ -592,6 +662,7 @@ function handleSaveProgram() {
   setIsDirty(false);
   isDirtyRef.current = false;
   onUnsavedChange?.(false);
+  clearUnsavedSettingsDraft();
   setData(merged);
 
   try {
@@ -626,23 +697,36 @@ function requestLeaveSettings(leaveFn) {
   isDirtyRef.current = false;
   setIsDirty(false);
   onUnsavedChange?.(false);
+  clearUnsavedSettingsDraft();
   leaveFn();
 }
 
 useEffect(() => {
+  const flushDraft = () => {
+    if (!isDirtyRef.current || !draftProgram) return;
+    writeUnsavedSettingsDraft(draftProgram, activeRoutineIndex);
+  };
+
   const handleBeforeUnload = (e) => {
+    flushDraft();
     if (!isDirtyRef.current) return;
     e.preventDefault();
     e.returnValue = "";
   };
 
-  window.addEventListener("beforeunload", handleBeforeUnload);
-  return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-}, []);
+  const onVisibility = () => {
+    if (document.visibilityState === "hidden") flushDraft();
+  };
 
-const [activeRoutineIndex, setActiveRoutineIndex] = useState(() =>
-  readSavedSettingsRoutineIndex()
-);
+  window.addEventListener("beforeunload", handleBeforeUnload);
+  window.addEventListener("pagehide", flushDraft);
+  document.addEventListener("visibilitychange", onVisibility);
+  return () => {
+    window.removeEventListener("beforeunload", handleBeforeUnload);
+    window.removeEventListener("pagehide", flushDraft);
+    document.removeEventListener("visibilitychange", onVisibility);
+  };
+}, [draftProgram, activeRoutineIndex]);
 
 // Remember the routine open in Settings across close/reopen.
 useEffect(() => {
